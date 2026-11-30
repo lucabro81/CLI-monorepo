@@ -46,11 +46,15 @@ src/
                     PrCommand, BranchCommand, WorkspaceCommand. No logic.
   context.rs      — config_dir(), load_app_config(), load_oauth_config(identity),
                     authenticated_client(identity) (client with rejected_token_renewer, issue #240),
-                    client_error_to_cli(e) (Renewal as is, else ApiRequestFailed), login_command(identity),
+                    client_error_to_cli(e) (Renewal as is, InvalidPathSegment by value, else
+                    ApiRequestFailed), login_command(identity),
                     login_error_to_cli(e, identity), oauth_section(), app_config_error(),
                     print_json(value, select), split_repository(repository) (shared by
                     repo and pr commands).
-  endpoints.rs    — URL/path constants for OAuth and REST API v2.0.
+  endpoints.rs    — URL/path constants for OAuth and REST API v2.0; workspace/repo
+                    slugs through url_path_segment::encode, pr diff's path and pr list's
+                    state through encode_query_value (builders return Result,
+                    ClientError::InvalidPathSegment → CliError::InvalidPathSegment, #286).
   error.rs        — CliError (top-level, thiserror-derived), including a
                     transparent Select variant wrapping cli_fields::RenderError.
   tests/          — all *_tests.rs files, mirroring the src/ layout (see "Test file

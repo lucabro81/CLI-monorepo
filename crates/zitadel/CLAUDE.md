@@ -52,6 +52,8 @@ src/
                     search_query(limit, offset) + CONTAINS_IGNORE_CASE / EQUALS_IGNORE_CASE
                     (shared by every v2 search body; the latter for user search --email-exact)
   endpoints.rs    — path constants/builders relative to the instance URL, no logic
+                    (ids are added by client.rs's url_with_segment: url_path_segment::encode
+                    refuses "", "." and ".." (#286), then push encodes the segment)
   error.rs        — CliError (thiserror), incl. transparent Select(cli_fields::RenderError)
   tests/          — *_tests.rs mirroring src/; auth_user_tests.rs = the --user flow
                     (authorize URL, callback error wrapping, exchange, refresh, renew dispatch); (root CLAUDE.md "Test file convention");
