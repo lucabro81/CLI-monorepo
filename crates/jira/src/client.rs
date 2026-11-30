@@ -43,6 +43,14 @@ pub enum ClientError {
     Status { status: u16, body: String },
     /// Renewing the token after a 401 failed; carries the error for the user.
     Renewal(Box<CliError>),
+    /// A caller value can't be one URL path segment (#286); nothing was sent.
+    InvalidPathSegment(url_path_segment::InvalidSegment),
+}
+
+impl From<url_path_segment::InvalidSegment> for ClientError {
+    fn from(error: url_path_segment::InvalidSegment) -> Self {
+        ClientError::InvalidPathSegment(error)
+    }
 }
 
 impl std::fmt::Display for ClientError {
@@ -53,6 +61,7 @@ impl std::fmt::Display for ClientError {
                 write!(f, "Jira returned status {status}: {body}")
             }
             ClientError::Renewal(error) => write!(f, "{error}"),
+            ClientError::InvalidPathSegment(error) => write!(f, "{error}"),
         }
     }
 }
@@ -104,7 +113,7 @@ impl JiraClient {
 
     /// Fetches a Jira issue by key and returns the raw JSON response.
     pub fn get_issue(&self, key: &str) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::issue_path(key))
+        self.get_json(&endpoints::issue_path(key)?)
     }
 
     /// Returns the currently authenticated user as raw JSON.
@@ -163,7 +172,7 @@ impl JiraClient {
     /// Returns the project roles defined for `project_key` as `(role name, role URL)`
     /// pairs, via `/rest/api/3/project/<key>/role`.
     pub fn get_project_roles(&self, project_key: &str) -> Result<Vec<(String, String)>, ClientError> {
-        let value = self.get_json(&endpoints::project_roles_path(project_key))?;
+        let value = self.get_json(&endpoints::project_roles_path(project_key)?)?;
         let roles = value
             .as_object()
             .map(|map| {
@@ -207,7 +216,7 @@ impl JiraClient {
                 "content": content
             }
         });
-        self.post_json(&endpoints::issue_comment_path(key), &body)
+        self.post_json(&endpoints::issue_comment_path(key)?, &body)
     }
 
     /// Searches for users by name or email fragment via `GET /rest/api/3/user/search`
@@ -333,7 +342,7 @@ impl JiraClient {
 
     /// Deletes an issue link by id (Jira answers 204 No Content).
     pub fn delete_issue_link(&self, id: &str) -> Result<(), ClientError> {
-        let url = format!("{}{}", self.base_url, endpoints::issue_link_path(id));
+        let url = format!("{}{}", self.base_url, endpoints::issue_link_path(id)?);
         self.send(|| self.http.delete(&url))?;
         Ok(())
     }
@@ -345,7 +354,7 @@ impl JiraClient {
         let url = format!(
             "{}{}?deleteSubtasks={}",
             self.base_url,
-            endpoints::issue_path(key),
+            endpoints::issue_path(key)?,
             delete_subtasks
         );
 
@@ -356,7 +365,7 @@ impl JiraClient {
     /// Returns the raw JSON response for available transitions (for display to the caller).
     /// Use this when you want to forward the full response as-is.
     pub fn list_transitions_json(&self, key: &str) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::issue_transitions_path(key))
+        self.get_json(&endpoints::issue_transitions_path(key)?)
     }
 
     /// Returns the list of workflow transitions available for an issue in its current state.
@@ -366,7 +375,7 @@ impl JiraClient {
             transitions: Vec<JiraTransition>,
         }
 
-        let value = self.get_json(&endpoints::issue_transitions_path(key))?;
+        let value = self.get_json(&endpoints::issue_transitions_path(key)?)?;
         let resp: TransitionsResponse = serde_json::from_value(value)
             .map_err(|e| ClientError::Request(format!("failed to parse transitions: {e}")))?;
         Ok(resp.transitions)
@@ -376,7 +385,7 @@ impl JiraClient {
     /// Returns `()` on success (Jira responds with 204 No Content).
     pub fn apply_transition(&self, key: &str, transition_id: &str) -> Result<(), ClientError> {
         let body = serde_json::json!({"transition": {"id": transition_id}});
-        let url = format!("{}{}", self.base_url, endpoints::issue_transitions_path(key));
+        let url = format!("{}{}", self.base_url, endpoints::issue_transitions_path(key)?);
 
         self.send(|| self.http.post(&url).header("Accept", "application/json").json(&body))?;
         Ok(())
@@ -389,7 +398,7 @@ impl JiraClient {
     /// Returns `()` on success (Jira responds with 204 No Content).
     pub fn assign_issue(&self, key: &str, account_id: Option<&str>) -> Result<(), ClientError> {
         let body = serde_json::json!({"accountId": account_id});
-        let url = format!("{}{}", self.base_url, endpoints::issue_assignee_path(key));
+        let url = format!("{}{}", self.base_url, endpoints::issue_assignee_path(key)?);
 
         self.send(|| self.http.put(&url).header("Accept", "application/json").json(&body))?;
         Ok(())
@@ -401,7 +410,7 @@ impl JiraClient {
         let url = format!(
             "{}{}",
             self.base_url,
-            endpoints::issue_comment_id_path(key, comment_id)
+            endpoints::issue_comment_id_path(key, comment_id)?
         );
 
         self.send(|| self.http.delete(&url))?;

@@ -242,3 +242,76 @@ fn link_id_from_location_rejects_a_url_without_an_id() {
     assert_eq!(link_id_from_location(""), None);
 }
 
+
+// --- caller values in paths (#286) ---
+// Regression tests: values were put into paths raw, so `../../KAN-2` turned
+// comment remove into DELETE /issue/KAN-2, and `?` moved the path into the query.
+
+#[test]
+fn a_traversal_comment_id_stays_inside_the_comment_path() {
+    // Before #286 this sent DELETE /rest/api/3/issue/KAN-2: the whole issue.
+    let (url, server) = mock_server(&[("404 Not Found", "{}")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let _ = client.delete_comment("KAN-1", "../../KAN-2");
+
+    let requests = server.join().unwrap();
+    assert!(
+        requests[0].starts_with("DELETE /rest/api/3/issue/KAN-1/comment/..%2F..%2FKAN-2 "),
+        "got {}",
+        requests[0]
+    );
+}
+
+#[test]
+fn a_dot_dot_comment_id_fails_before_any_request() {
+    let (url, server) = mock_server(&[]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let result = client.delete_comment("KAN-1", "..");
+
+    assert!(server.join().unwrap().is_empty(), "no request may reach the server");
+    match result {
+        Err(ClientError::InvalidPathSegment(e)) => assert_eq!(e.value, ".."),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn a_dot_dot_issue_key_fails_before_any_request() {
+    let (url, server) = mock_server(&[]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let result = client.get_issue("..");
+
+    assert!(server.join().unwrap().is_empty());
+    assert!(matches!(result, Err(ClientError::InvalidPathSegment(_))), "got {result:?}");
+}
+
+#[test]
+fn a_key_with_a_slash_or_question_mark_stays_one_segment() {
+    let (url, server) = mock_server(&[("200 OK", "{}"), ("200 OK", "{}")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    client.get_issue("KAN-1/comment").unwrap();
+    client.get_issue("KAN-1?x=1").unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("GET /rest/api/3/issue/KAN-1%2Fcomment "), "got {}", requests[0]);
+    assert!(requests[1].starts_with("GET /rest/api/3/issue/KAN-1%3Fx=1 "), "got {}", requests[1]);
+}
+
+#[test]
+fn plain_keys_and_ids_keep_today_s_paths() {
+    let (url, server) = mock_server(&[("200 OK", "{}"), ("204 No Content", ""), ("200 OK", "{}")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    client.get_issue("KAN-1").unwrap();
+    client.delete_comment("KAN-1", "10012").unwrap();
+    client.list_transitions_json("KAN-1").unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("GET /rest/api/3/issue/KAN-1 "), "got {}", requests[0]);
+    assert!(requests[1].starts_with("DELETE /rest/api/3/issue/KAN-1/comment/10012 "), "got {}", requests[1]);
+    assert!(requests[2].starts_with("GET /rest/api/3/issue/KAN-1/transitions "), "got {}", requests[2]);
+}

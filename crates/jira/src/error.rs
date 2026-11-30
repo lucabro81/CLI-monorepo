@@ -156,6 +156,13 @@ pub enum CliError {
     InvalidLinkId { id: String },
 
     #[error(
+        "'{value}' can't be used as an issue key, id or project key: it would not stay one part \
+        of the API path (empty, '.' and '..' are refused). Nothing was sent. Check the value you \
+        passed, e.g. an issue key like KAN-1 (find keys with `jira issue search`)"
+    )]
+    InvalidPathSegment { value: String },
+
+    #[error(
         "deleting {key} is permanent and cannot be undone. \
         Pass --confirm to execute: jira issue delete {key} --confirm"
     )]
