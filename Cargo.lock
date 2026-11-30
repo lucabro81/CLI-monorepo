@@ -3866,7 +3866,7 @@ dependencies = [
 
 [[package]]
 name = "zitadel"
-version = "2.6.1"
+version = "2.6.2"
 dependencies = [
  "clap",
  "cli-fields",

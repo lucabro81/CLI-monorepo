@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.6.2](https://github.com/lucabro81/CLI-monorepo/compare/zitadel-v2.6.1...zitadel-v2.6.2) - 2026-11-30
+
+### Fixed
+- *(zitadel)* a . or .. user/IdP id fails instead of reaching another endpoint (#286)
+
+### Other
+- url-path-segment shared library, its use in each crate and in add-cli-command (#286)
+- *(zitadel)* a .. IdP id fails before any request (#286)
+- Merge pull request #289 from lucabro81/issue286 ([#289](https://github.com/lucabro81/CLI-monorepo/pull/289))
 ## [2.6.1](https://github.com/lucabro81/CLI-monorepo/compare/zitadel-v2.6.0...zitadel-v2.6.1) - 2026-10-09
 
 ### Fixed
