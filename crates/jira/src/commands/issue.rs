@@ -9,10 +9,12 @@
 //! available transitions for an issue, matches the requested status name
 //! case-insensitively, and fails with an actionable error listing valid
 //! options if no match is found; `issue search` builds its `--stale-days`
-//! JQL clause via `apply_stale_filter`.
+//! JQL clause via `apply_stale_filter`. `issue link add` and `issue create
+//! --link` resolve the link type the same way (`resolve_link_type`), since
+//! Jira's own lookup is case-sensitive.
 
 use crate::adf;
-use crate::cli::{CommentCommand, IssueCommand};
+use crate::cli::{CommentCommand, IssueCommand, LinkCommand};
 use crate::client::{ClientError, JiraClient};
 use crate::auth::Identity;
 use crate::context::{authenticated_client, client_error_to_cli, print_json};
@@ -56,8 +58,21 @@ pub fn run(command: IssueCommand, select: cli_fields::Select<'_>, identity: &Ide
             assignee,
             priority,
             parent,
+            link,
         } => {
+            // Parsed before authenticating: a malformed --link fails at once.
+            let requested = link.iter().map(|value| parse_link_flag(value)).collect::<Result<Vec<_>, _>>()?;
             let client = authenticated_client(identity)?;
+            let links = if requested.is_empty() {
+                vec![]
+            } else {
+                let types = client.list_issue_link_types().map_err(client_error_to_cli)?;
+                requested
+                    .into_iter()
+                    .map(|(type_name, key)| Ok((resolve_link_type(&types, &type_name)?.name, key)))
+                    .collect::<Result<Vec<_>, CliError>>()?
+            };
+            check_single_link_type(&links)?;
             let mut value = client
                 .create_issue(
                     &project,
@@ -67,6 +82,7 @@ pub fn run(command: IssueCommand, select: cli_fields::Select<'_>, identity: &Ide
                     assignee.as_deref(),
                     priority.as_deref(),
                     parent.as_deref(),
+                    &links,
                 )
                 .map_err(client_error_to_cli)?;
             if let Some(key) = value["key"].as_str()
@@ -156,7 +172,130 @@ pub fn run(command: IssueCommand, select: cli_fields::Select<'_>, identity: &Ide
             // Exempt: synthesized by us, always small.
             print_json(&result, select.or_all())
         }
+        IssueCommand::Link {
+            command: LinkCommand::Add { from, to, link_type },
+        } => {
+            let client = authenticated_client(identity)?;
+            let types = client.list_issue_link_types().map_err(client_error_to_cli)?;
+            let resolved = resolve_link_type(&types, &link_type)?;
+            let id = client
+                .create_issue_link(&build_issue_link_body(&from, &to, &resolved.name))
+                .map_err(client_error_to_cli)?;
+            let result = serde_json::json!({
+                "linked": true,
+                "id": id,
+                "type": resolved.name,
+                "from": from,
+                "to": to,
+                "description": link_description(&from, &to, &resolved),
+            });
+            // Exempt: synthesized by us, always small.
+            print_json(&result, select.or_all())
+        }
+        IssueCommand::Link {
+            command: LinkCommand::Types,
+        } => {
+            let client = authenticated_client(identity)?;
+            let value = client.list_issue_link_types().map_err(client_error_to_cli)?;
+            // Exempt: a short, site-configured list of link types.
+            print_json(&value, select.or_all())
+        }
+        IssueCommand::Link {
+            command: LinkCommand::Remove { id },
+        } => {
+            validate_link_id(&id)?;
+            let client = authenticated_client(identity)?;
+            client.delete_issue_link(&id).map_err(client_error_to_cli)?;
+            let result = serde_json::json!({"deleted": true, "id": id});
+            // Exempt: synthesized by us, always small.
+            print_json(&result, select.or_all())
+        }
     }
+}
+
+/// An issue link type: its name and the wording each side of a link reads with.
+#[derive(Debug, PartialEq, Eq)]
+struct LinkType {
+    name: String,
+    /// How the link's target reads ("is blocked by").
+    inward: String,
+    /// How the link's source reads ("blocks").
+    outward: String,
+}
+
+/// Splits a `--link <TYPE>:<KEY>` value on its last `:` (issue keys never hold
+/// one, type names may), trimming both parts. Either part empty is an error.
+fn parse_link_flag(value: &str) -> Result<(String, String), CliError> {
+    let invalid = || CliError::InvalidLinkFlag { value: value.to_string() };
+    let (type_name, key) = value.rsplit_once(':').ok_or_else(invalid)?;
+    let (type_name, key) = (type_name.trim(), key.trim());
+    if type_name.is_empty() || key.is_empty() {
+        return Err(invalid());
+    }
+    Ok((type_name.to_string(), key.to_string()))
+}
+
+/// Finds `wanted` among `GET /issueLinkType`'s types, ignoring case (Jira's own
+/// lookup is case-sensitive), or fails listing every type with its wording.
+fn resolve_link_type(types: &serde_json::Value, wanted: &str) -> Result<LinkType, CliError> {
+    let field = |t: &serde_json::Value, name: &str| t[name].as_str().unwrap_or_default().to_string();
+    let mut all: Vec<LinkType> = types["issueLinkTypes"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .map(|t| LinkType { name: field(t, "name"), inward: field(t, "inward"), outward: field(t, "outward") })
+        .collect();
+    if let Some(found) = all.iter().position(|t| t.name.eq_ignore_ascii_case(wanted)) {
+        return Ok(all.swap_remove(found));
+    }
+    let available = all
+        .iter()
+        .map(|t| format!("{} ({} / {})", t.name, t.outward, t.inward))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Err(CliError::LinkTypeNotFound { name: wanted.to_string(), available })
+}
+
+/// Jira's create accepts several links only when they share one type (mixed
+/// types → 400 "Specify only one link type", verified live): refuse them
+/// before anything is created. `links` hold resolved (exact) type names.
+fn check_single_link_type(links: &[(String, String)]) -> Result<(), CliError> {
+    let mut types: Vec<&str> = vec![];
+    for (type_name, _) in links {
+        if !types.contains(&type_name.as_str()) {
+            types.push(type_name);
+        }
+    }
+    if types.len() > 1 {
+        return Err(CliError::MixedLinkTypes { types: types.join(", ") });
+    }
+    Ok(())
+}
+
+/// A link id is all digits. Checked before it goes into `DELETE /issueLink/{id}`:
+/// anything else (`../issue/KAN-1`) could be normalized into another endpoint,
+/// and `issue link remove` has no `--confirm`.
+fn validate_link_id(id: &str) -> Result<(), CliError> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(CliError::InvalidLinkId { id: id.to_string() });
+    }
+    Ok(())
+}
+
+/// "FROM <outward> TO", e.g. "KAN-1 blocks KAN-2".
+fn link_description(from: &str, to: &str, link_type: &LinkType) -> String {
+    format!("{from} {} {to}", link_type.outward)
+}
+
+/// `POST /issueLink`'s body. Verified live: `inwardIssue` is the side that reads
+/// with the outward wording, so FROM goes there ("FROM blocks TO").
+pub(crate) fn build_issue_link_body(from: &str, to: &str, type_name: &str) -> serde_json::Value {
+    serde_json::json!({
+        "type": {"name": type_name},
+        "inwardIssue": {"key": from},
+        "outwardIssue": {"key": to}
+    })
 }
 
 /// Adds an `updated <= -Nd` condition to a JQL query, filtering to issues not

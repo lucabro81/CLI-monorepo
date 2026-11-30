@@ -281,6 +281,7 @@ impl JiraClient {
         assignee: Option<&str>,
         priority: Option<&str>,
         parent: Option<&str>,
+        links: &[(String, String)],
     ) -> Result<serde_json::Value, ClientError> {
         let mut fields = serde_json::json!({
             "project": {"key": project},
@@ -305,7 +306,36 @@ impl JiraClient {
             fields["parent"] = serde_json::json!({"key": key});
         }
 
-        self.post_json(endpoints::PATH_ISSUE, &serde_json::json!({"fields": fields}))
+        let mut body = serde_json::json!({"fields": fields});
+        if !links.is_empty() {
+            body["update"] = issue_links_update(links);
+        }
+
+        self.post_json(endpoints::PATH_ISSUE, &body)
+    }
+
+    /// Lists the site's issue link types (`{issueLinkTypes: [...]}`).
+    pub fn list_issue_link_types(&self) -> Result<serde_json::Value, ClientError> {
+        self.get_json(endpoints::PATH_ISSUE_LINK_TYPE)
+    }
+
+    /// Creates an issue link. Jira answers 201 with no body; the new link's id
+    /// is the last segment of the `Location` header, `None` if it is missing.
+    pub fn create_issue_link(&self, body: &serde_json::Value) -> Result<Option<String>, ClientError> {
+        let url = format!("{}{}", self.base_url, endpoints::PATH_ISSUE_LINK);
+        let response = self.send(|| self.http.post(&url).header("Accept", "application/json").json(body))?;
+        Ok(response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(link_id_from_location))
+    }
+
+    /// Deletes an issue link by id (Jira answers 204 No Content).
+    pub fn delete_issue_link(&self, id: &str) -> Result<(), ClientError> {
+        let url = format!("{}{}", self.base_url, endpoints::issue_link_path(id));
+        self.send(|| self.http.delete(&url))?;
+        Ok(())
     }
 
     /// Permanently deletes an issue by key.
@@ -430,6 +460,26 @@ impl JiraClient {
         }
         Ok(response)
     }
+}
+
+/// The link id at the end of a created link's `Location` header
+/// (`.../rest/api/3/issueLink/<id>`), `None` when there is no id segment.
+pub(crate) fn link_id_from_location(location: &str) -> Option<String> {
+    let id = location.trim_end_matches('/').rsplit('/').next()?;
+    (!id.is_empty() && id != "issueLink").then(|| id.to_string())
+}
+
+/// `update.issuelinks` for a new issue: each `(type name, key)` links the new
+/// issue to `key` with the type's outward wording ("NEW blocks KEY", verified
+/// live), atomically with the creation.
+fn issue_links_update(links: &[(String, String)]) -> serde_json::Value {
+    let adds: Vec<serde_json::Value> = links
+        .iter()
+        .map(|(type_name, key)| {
+            serde_json::json!({"add": {"type": {"name": type_name}, "outwardIssue": {"key": key}}})
+        })
+        .collect();
+    serde_json::json!({"issuelinks": adds})
 }
 
 #[cfg(test)]

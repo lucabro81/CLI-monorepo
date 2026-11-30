@@ -1,9 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::{
-    apply_stale_filter, build_browse_url, expand_mentions_in_content, parse_body_segments,
-    validate_assign_target, BodySegment,
+    apply_stale_filter, build_browse_url, build_issue_link_body, expand_mentions_in_content,
+    check_single_link_type, link_description, validate_link_id, parse_body_segments, parse_link_flag,
+    resolve_link_type, validate_assign_target, BodySegment, LinkType,
 };
+use crate::error::CliError;
 use serde_json::json;
 
 #[test]
@@ -331,4 +333,163 @@ fn expand_mentions_propagates_resolver_error() {
         Err(crate::client::ClientError::Request("lookup failed".to_string()))
     });
     assert!(result.is_err());
+}
+
+// --- issue link (#279) ---
+
+fn link_types_response() -> serde_json::Value {
+    json!({"issueLinkTypes": [
+        {"id": "10000", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
+        {"id": "10003", "name": "Relates", "inward": "relates to", "outward": "relates to"},
+        {"id": "10300", "name": "Problem/Incident", "inward": "is caused by", "outward": "causes"}
+    ]})
+}
+
+fn blocks() -> LinkType {
+    LinkType { name: "Blocks".into(), inward: "is blocked by".into(), outward: "blocks".into() }
+}
+
+#[test]
+fn parse_link_flag_splits_type_and_key() {
+    assert_eq!(parse_link_flag("Blocks:KAN-1").unwrap(), ("Blocks".to_string(), "KAN-1".to_string()));
+}
+
+#[test]
+fn parse_link_flag_keeps_a_type_name_with_spaces_and_colons() {
+    // Issue keys never contain ':', so the split is on the last one.
+    assert_eq!(
+        parse_link_flag("Cloners: copy:KAN-1").unwrap(),
+        ("Cloners: copy".to_string(), "KAN-1".to_string())
+    );
+}
+
+#[test]
+fn parse_link_flag_trims_whitespace() {
+    assert_eq!(parse_link_flag(" Relates : KAN-1 ").unwrap(), ("Relates".to_string(), "KAN-1".to_string()));
+}
+
+#[test]
+fn parse_link_flag_rejects_missing_colon_empty_type_or_empty_key() {
+    for bad in ["KAN-1", "Blocks:", ":KAN-1", ":", ""] {
+        match parse_link_flag(bad) {
+            Err(CliError::InvalidLinkFlag { value }) => assert_eq!(value, bad),
+            other => panic!("{bad:?}: unexpected {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn invalid_link_flag_error_shows_the_expected_form() {
+    let message = parse_link_flag("KAN-1").unwrap_err().to_string();
+    assert!(message.contains("--link KAN-1"), "{message}");
+    assert!(message.contains("<TYPE>:<KEY>"), "{message}");
+    assert!(message.contains("jira issue link types"), "{message}");
+}
+
+#[test]
+fn resolve_link_type_matches_the_exact_name() {
+    assert_eq!(resolve_link_type(&link_types_response(), "Blocks").unwrap(), blocks());
+}
+
+#[test]
+fn resolve_link_type_ignores_case() {
+    // Jira's own lookup is case-sensitive (`relates` → 404, verified live).
+    assert_eq!(resolve_link_type(&link_types_response(), "bLoCkS").unwrap(), blocks());
+}
+
+#[test]
+fn resolve_link_type_unknown_lists_every_type_with_its_wording() {
+    match resolve_link_type(&link_types_response(), "Nope") {
+        Err(CliError::LinkTypeNotFound { name, available }) => {
+            assert_eq!(name, "Nope");
+            assert_eq!(
+                available,
+                "Blocks (blocks / is blocked by), Relates (relates to / relates to), \
+Problem/Incident (causes / is caused by)"
+            );
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn resolve_link_type_on_an_unexpected_response_reports_no_types() {
+    match resolve_link_type(&json!({}), "Blocks") {
+        Err(CliError::LinkTypeNotFound { available, .. }) => assert_eq!(available, ""),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn link_description_reads_from_to_with_the_outward_wording() {
+    assert_eq!(link_description("KAN-1", "KAN-2", &blocks()), "KAN-1 blocks KAN-2");
+}
+
+#[test]
+fn build_issue_link_body_puts_from_in_inward_issue() {
+    // Verified live: inwardIssue=A, outwardIssue=B with type Blocks reads "A blocks B".
+    assert_eq!(
+        build_issue_link_body("KAN-1", "KAN-2", "Blocks"),
+        json!({
+            "type": {"name": "Blocks"},
+            "inwardIssue": {"key": "KAN-1"},
+            "outwardIssue": {"key": "KAN-2"}
+        })
+    );
+}
+
+#[test]
+fn link_type_not_found_error_names_the_type_the_list_and_the_discovery_command() {
+    let message = resolve_link_type(&link_types_response(), "Nope").unwrap_err().to_string();
+    assert!(message.contains("'Nope'"), "{message}");
+    assert!(message.contains("Blocks (blocks / is blocked by)"), "{message}");
+    assert!(message.contains("jira issue link types"), "{message}");
+}
+
+// Regression guard for #279: Jira's create accepts several links only when they
+// share one type (Relates + Blocks → 400 "Specify only one link type", verified live).
+
+fn links(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs.iter().map(|(t, k)| ((*t).to_string(), (*k).to_string())).collect()
+}
+
+#[test]
+fn check_single_link_type_accepts_no_links_one_link_or_one_shared_type() {
+    assert!(check_single_link_type(&links(&[])).is_ok());
+    assert!(check_single_link_type(&links(&[("Blocks", "K-1")])).is_ok());
+    assert!(check_single_link_type(&links(&[("Relates", "K-1"), ("Relates", "K-2")])).is_ok());
+}
+
+#[test]
+fn check_single_link_type_rejects_mixed_types_naming_them_and_the_fallback() {
+    match check_single_link_type(&links(&[("Relates", "K-1"), ("Blocks", "K-2"), ("Relates", "K-3")])) {
+        Err(error @ CliError::MixedLinkTypes { .. }) => {
+            let message = error.to_string();
+            assert!(message.contains("Relates, Blocks"), "{message}");
+            assert!(message.contains("jira issue link add"), "{message}");
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+// Regression guard: the link id goes into DELETE /issueLink/{id}; a non-numeric
+// value such as `../issue/KAN-1` would be normalized into another endpoint
+// (DELETE /issue/KAN-1) by URL parsing, and `link remove` has no --confirm.
+
+#[test]
+fn validate_link_id_accepts_digits() {
+    assert!(validate_link_id("35660").is_ok());
+}
+
+#[test]
+fn validate_link_id_rejects_anything_but_digits() {
+    for bad in ["", "../issue/KAN-1", "KAN-1", "35660/", " 35660", "3566a", "-1"] {
+        match validate_link_id(bad) {
+            Err(error @ CliError::InvalidLinkId { .. }) => {
+                let message = error.to_string();
+                assert!(message.contains("fields.issuelinks.id"), "{bad:?}: {message}");
+            }
+            other => panic!("{bad:?}: unexpected {other:?}"),
+        }
+    }
 }

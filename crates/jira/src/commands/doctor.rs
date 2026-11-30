@@ -145,6 +145,7 @@ const PERMISSION_KEYS: &[&str] = &[
     "TRANSITION_ISSUES",
     "USER_PICKER",
     "ASSIGN_ISSUES",
+    "LINK_ISSUES",
 ];
 
 fn check_app_config(config_dir: &std::path::Path, identity: &Identity) -> (Value, Option<OAuthConfig>) {

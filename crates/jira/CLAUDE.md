@@ -21,7 +21,9 @@ src/
                     CliError::EmptyInput, #218); human onboarding flow
     issue.rs      — run(IssueCommand); dispatches all issue subcommands; also
                     holds comment-add's Markdown/mention-composition logic
-                    (see below)
+                    (see below) and the issue-link helpers (parse_link_flag,
+                    resolve_link_type, check_single_link_type,
+                    build_issue_link_body, link_description)
     user.rs       — run(UserCommand); dispatches user subcommands (search)
     project.rs    — run(ProjectCommand); dispatches project subcommands (search)
   auth.rs         — thin wrapper over the shared `atlassian_auth` crate, fixing
@@ -41,9 +43,11 @@ src/
                     add_comment (takes pre-built ADF content nodes), delete_comment,
                     get_transitions, list_transitions_json, apply_transition,
                     create_issue, delete_issue, assign_issue, search_issues,
-                    search_users, get_user, search_projects
+                    search_users, get_user, search_projects, list_issue_link_types,
+                    create_issue_link (link id from the Location header,
+                    link_id_from_location), delete_issue_link
   cli.rs          — clap structs: Cli (--select, --select-all, --user <USER_ID> global), Command, AuthCommand,
-                    IssueCommand, CommentCommand, UserCommand, ProjectCommand. No logic.
+                    IssueCommand, CommentCommand, LinkCommand, UserCommand, ProjectCommand. No logic.
   context.rs      — config_dir(), load_app_config(), load_oauth_config(identity),
                     authenticated_client(identity) (client with rejected_token_renewer,
                     issue #240), login_command(identity),
@@ -105,9 +109,16 @@ dedicated `tests/commands/issue_tests.rs` covering `apply_stale_filter` (the
 with a canned resolver closure instead of a real `client::get_user` call —
 see "ADF" below), and `validate_assign_target` (the "exactly one of
 --assignee/--unassign" runtime check for `issue assign` — `clap`'s
-`conflicts_with` only rules out passing both, not passing neither) — the
+`conflicts_with` only rules out passing both, not passing neither), and the
+issue-link helpers (`parse_link_flag`, `resolve_link_type`,
+`check_single_link_type`, `validate_link_id`, `build_issue_link_body`,
+`link_description`) — the
 non-HTTP logic in the module, besides `issue transition`'s case-insensitive
 status matching, which stays covered end-to-end via `cli_tests.rs` instead.
+`tests/client_tests.rs` covers the link client methods against the local
+HTTP server (the id read from `Location`, `update.issuelinks` in the create
+body) and `link_id_from_location`. `tests/commands/doctor_tests.rs` checks
+`PERMISSION_KEYS` holds `LINK_ISSUES`.
 `user.rs` and `project.rs` have no dedicated unit-test file: each has one
 command that's a thin passthrough, covered entirely by `cli_tests.rs`.
 
@@ -172,6 +183,9 @@ Kept separate so automatic token writes never clobber the app identity, and so o
   | `issue assign` | yes | synthesized by us: `{"assigned": true, "key": ..., "assignee": ...}` — the underlying `PUT /issue/{key}/assignee` returns 204 No Content |
   | `issue comment add` | yes | single comment object, fixed shape |
   | `issue comment remove` | yes | synthesized by us: `{"deleted": true, "id": ...}` |
+  | `issue link add` | yes | synthesized by us: `{"linked": true, "id", "type", "from", "to", "description"}` — `POST /issueLink` returns 201 with no body |
+  | `issue link types` | yes | short, site-configured list of link types, like `issue transitions` |
+  | `issue link remove` | yes | synthesized by us: `{"deleted": true, "id": ...}` |
   | `user search` | **no** | list endpoint, same unbounded-response risk as `issue search` |
   | `project search` | **no** | list endpoint, same unbounded-response risk as `issue search`/`user search` — unbounded in principle even though this account currently sees only one project |
 - **`--fields`** (issue search only): server-side Jira field selection. Defaults to `*navigable`. Reduces payload at the source; orthogonal to `--select`.
@@ -185,6 +199,7 @@ Kept separate so automatic token writes never clobber the app identity, and so o
 - **Destructive commands**: no interactive prompts (an LLM cannot respond). `issue delete` requires explicit `--confirm`; error message includes the exact command to retry. `commands/issue.rs::run` calls `authenticated_client(identity)` **per match arm** rather than once up front, so the `--confirm` check (free, local) runs before the network round-trip a token refresh may require — otherwise a caller who forgot `--confirm` with expired credentials would see a confusing auth error instead of the actionable `DeleteNotConfirmed` one (spotted and fixed alongside `google-chat`'s `messages delete`, which had the same hoisted-auth structure).
 - **Assignee endpoint**: `PUT /rest/api/3/issue/{key}/assignee` takes `{"accountId": "..."}` to assign, or `{"accountId": null}` to unassign — verified live against a real Jira Cloud site rather than trusted from docs, since Atlassian's own docs/community answers are ambiguous between this and the older Jira Server `{"name": null}` form. `issue assign`'s `--assignee`/`--unassign` flags are mutually exclusive (`clap`'s `conflicts_with`); `validate_assign_target` (`commands/issue.rs`) is the runtime check that at least one was passed, since `conflicts_with` alone doesn't enforce that.
 - **`issue create --parent`**: sets `fields.parent = {"key": "..."}` in the create request body — the same field Jira uses both for a subtask's parent (any project) and for "child of an Epic" on **team-managed** projects. On **company-managed** projects, Epic linkage instead uses a separate site-specific custom field ("Epic Link"), not `fields.parent` — not supported by this flag; tracked as a `design-note` issue. No dedicated `ClientError`/`CliError` variant for an invalid/inaccessible parent key — it surfaces via the existing generic `ApiError { status, body }` path, same as invalid `--project`/`--type`/`--assignee`/`--priority` already do. Subtask issue type names are project/site-specific (e.g. localized — verified live against `MER`, whose subtask type is named "Sottotask", not "Subtask"/"Sub-task"); discover the correct name per project via `GET /issue/createmeta` rather than assuming a fixed name.
+- **Issue links** (`issue link add/types/remove`, `issue create --link`, #279), all verified live: `POST /rest/api/3/issueLink` with `inwardIssue=A, outwardIssue=B` reads **"A <outward> B"** ("A blocks B"; B shows "is blocked by A"), so `build_issue_link_body` puts FROM in `inwardIssue`. It answers 201 with no body; the link id is the last segment of the `Location` header (`link_id_from_location`; `None` → `"id": null`). Jira's type lookup is **case-sensitive** (`relates` → 404), so both commands first `GET /issueLinkType` and match `name` ignoring case (`resolve_link_type`), sending the exact name; an unknown name is `CliError::LinkTypeNotFound`, listing `Name (outward / inward)`. `issue create --link TYPE:KEY` (`parse_link_flag`, split on the last `:`) goes into the create request's `update.issuelinks` (`{add: {type, outwardIssue: KEY}}` → "NEW <outward> KEY"), atomic with the creation; `create` makes the extra type lookup only when `--link` is passed. Jira's create accepts several links **only of one type** (mixed types → 400 "Specify only one link type"), so `check_single_link_type` refuses mixed types before anything is created (`CliError::MixedLinkTypes`, pointing to `issue link add`). `DELETE /issueLink/{id}` → 204, again → 404. `issue link remove` has no `--confirm`, like `issue comment remove`: a link can be added again; `validate_link_id` refuses a non-numeric id before it reaches the DELETE URL (`../issue/KAN-1` would be normalized into `DELETE /issue/KAN-1`). Needs the "Link Issues" project permission (`LINK_ISSUES`).
 - **`project search`**: `GET /rest/api/3/project/search?query=` is a literal substring/prefix filter (case-insensitive) against project key and name — not a query language, and distinct from JQL's `project = <value>` clause, which resolves a project's *exact, full* name or key but does not fragment-match (verified live: `project = Mercury` resolves to that project's issues, `project = mercur` returns zero). `client::search_projects` is a separate method from `client::list_projects` (used only internally by `doctor`'s `projects` check) even though both hit the same endpoint — `list_projects` paginates and discards everything but `key`, which is wrong for this command's purpose (surfacing `name` is the whole point); same reasoning as `list_transitions_json`/`get_transitions` being two separate views over one endpoint.
 
 ## `doctor` permission checks
@@ -226,7 +241,8 @@ global-only permission (not part of any project's permission scheme), so it
 reads identically in every project's `projects` entry — included anyway
 because `user search` fails silently (empty match list, not an error) without
 it, which is otherwise invisible to the caller. `ASSIGN_ISSUES` ("Assign
-Issues") is needed by `jira issue assign`.
+Issues") is needed by `jira issue assign`, `LINK_ISSUES` ("Link Issues") by
+`jira issue link add` and `jira issue create --link`.
 
 ## Implemented commands
 
@@ -240,7 +256,7 @@ Issues") is needed by `jira issue assign`.
 | `auth whoami [--user <id>]` | GET /myself as the selected identity |
 | `auth logout [--user <id>]` | Removes the selected identity's stored login (local only); prints `{"logged_out": ...}` |
 | `issue get <KEY>` | Fetch single issue |
-| `issue create [--parent <KEY>]` | POST with ADF description/body; `--parent` sets `fields.parent` (subtask parent, or epic parent on team-managed projects — not company-managed Epic Link) |
+| `issue create [--parent <KEY>] [--link <TYPE>:<KEY>]...` | POST with ADF description/body; `--parent` sets `fields.parent` (subtask parent, or epic parent on team-managed projects — not company-managed Epic Link); `--link` adds `update.issuelinks` (one link type per create) |
 | `issue delete <KEY> --confirm` | Requires explicit confirmation flag |
 | `issue transitions <KEY>` | List available workflow transitions |
 | `issue transition <KEY> --to <STATUS>` | Case-insensitive match; lists valid options on mismatch |
@@ -248,6 +264,9 @@ Issues") is needed by `jira issue assign`.
 | `issue search --jql [--stale-days N]` | Paginated JQL search. `--stale-days N` adds `AND updated <= -Nd` to `--jql` (inserted before `ORDER BY` if present) — JQL's own relative-date syntax, no separate staleness API needed |
 | `issue comment add <KEY> --body [--mention ACCOUNT_ID]` | POST with ADF body; `--mention` and/or `{{mention:ACCOUNT_ID}}` inside `--body` add ADF mention nodes |
 | `issue comment remove <KEY> <ID>` | DELETE |
+| `issue link add <FROM> <TO> --type <NAME>` | POST /issueLink: FROM <outward> TO; type matched ignoring case, unknown type lists the site's types; prints the link id |
+| `issue link types` | GET /issueLinkType |
+| `issue link remove <ID>` | DELETE /issueLink/{id} |
 | `user search --query <TEXT>` | GET /user/search; requires "Browse users and groups" (`USER_PICKER`), fails silently (empty list) without it |
 | `project search --query <TEXT>` | GET /project/search; literal substring/prefix filter on key+name, no dedicated permission beyond what `doctor`'s `projects` check already exercises |
 

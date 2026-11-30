@@ -129,6 +129,33 @@ pub enum CliError {
     TransitionNotFound { name: String, available: String },
 
     #[error(
+        "no issue link type named '{name}' on this site. Available types, as Name (outward / inward): \
+        {available}. Pass one of these names to --type or --link (case does not matter); \
+        `jira issue link types` lists them as JSON"
+    )]
+    LinkTypeNotFound { name: String, available: String },
+
+    #[error(
+        "invalid --link {value}: expected <TYPE>:<KEY>, e.g. --link Relates:KAN-1 \
+        (the new issue <outward wording> KAN-1). `jira issue link types` lists the type names"
+    )]
+    InvalidLinkFlag { value: String },
+
+    #[error(
+        "issue create can link only with one link type at a time (Jira refuses mixed types), \
+        got: {types}. Pass --link with a single type, then add the others with \
+        `jira issue link add <NEW_KEY> <KEY> --type <TYPE>`. Nothing was created"
+    )]
+    MixedLinkTypes { types: String },
+
+    #[error(
+        "invalid link id '{id}': a link id is a number, e.g. 35660. It is the \"id\" printed by \
+        `jira issue link add`, or an issue's fields.issuelinks.id: \
+        jira issue get <KEY> --select fields.issuelinks.id,fields.issuelinks.type.name"
+    )]
+    InvalidLinkId { id: String },
+
+    #[error(
         "deleting {key} is permanent and cannot be undone. \
         Pass --confirm to execute: jira issue delete {key} --confirm"
     )]

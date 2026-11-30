@@ -16,6 +16,8 @@ pub const PATH_ISSUE: &str = "/rest/api/3/issue";
 pub const PATH_PROJECT_SEARCH: &str = "/rest/api/3/project/search";
 pub const PATH_USER: &str = "/rest/api/3/user";
 pub const PATH_USER_SEARCH: &str = "/rest/api/3/user/search";
+pub const PATH_ISSUE_LINK: &str = "/rest/api/3/issueLink";
+pub const PATH_ISSUE_LINK_TYPE: &str = "/rest/api/3/issueLinkType";
 
 /// `/rest/api/3/project/<key>/role`
 pub fn project_roles_path(key: &str) -> String {
@@ -25,6 +27,11 @@ pub fn project_roles_path(key: &str) -> String {
 /// `/rest/api/3/issue/<key>`
 pub fn issue_path(key: &str) -> String {
     format!("{PATH_ISSUE}/{key}")
+}
+
+/// `/rest/api/3/issueLink/<id>`
+pub fn issue_link_path(id: &str) -> String {
+    format!("{PATH_ISSUE_LINK}/{id}")
 }
 
 /// `/rest/api/3/issue/<key>/comment`
