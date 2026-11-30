@@ -225,6 +225,40 @@ fn e2e_issue_lifecycle() {
     );
 }
 
+/// Regression test for #278: a description combining inline code in bold, a
+/// nested list in a tight item, a code block in an item, a table and a
+/// heading in a list item used to be rejected by Jira as invalid ADF (400).
+#[test]
+#[ignore = "e2e: requires credentials and JIRA_E2E_PROJECT"]
+fn e2e_issue_create_rich_markdown() {
+    let (client, creds) = setup();
+    let project = project_key();
+    let summary = e2e_summary("rich-markdown");
+    let description = "## Steps\n\nRun **`scripts/deploy.ts`** and *`x`*.\n\n\
+1. first\n   - nested\n2. second\n   ```\n   code\n   ```\n\n\
+- # heading in item\n\n\
+| a | b |\n|---|---|\n| **1** | `2` |\n";
+
+    let created = client
+        .create_issue(&project, "Task", &summary, Some(description), None, None, None)
+        .expect("create_issue with rich Markdown should be accepted by Jira");
+    let key = created["key"].as_str().expect("response must contain key").to_string();
+    let _guard = IssueGuard::new(&key, creds);
+
+    let issue = client.get_issue(&key).expect("get_issue should succeed");
+    let content = issue["fields"]["description"]["content"]
+        .as_array()
+        .expect("description must be an ADF doc");
+    let types: Vec<&str> = content.iter().filter_map(|n| n["type"].as_str()).collect();
+    assert!(types.contains(&"table"), "description must keep the table: {types:?}");
+    let ordered = content
+        .iter()
+        .find(|n| n["type"] == "orderedList")
+        .expect("description must keep the ordered list");
+    let first_item = &ordered["content"][0]["content"];
+    assert_eq!(first_item[1]["type"], "bulletList", "nested list must stay inside its item");
+}
+
 #[test]
 #[ignore = "e2e: requires credentials and JIRA_E2E_PROJECT"]
 fn e2e_issue_create_with_parent() {
