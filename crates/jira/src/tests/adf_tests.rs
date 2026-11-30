@@ -498,3 +498,61 @@ fn paragraph_before_and_after_table() {
         ]
     );
 }
+
+// Regression tests for #278: ADF's `listItem` accepts only paragraphs,
+// lists and code blocks, so a heading or a table inside a list item made
+// the document invalid. They are degraded to paragraphs inside the item.
+
+#[test]
+fn heading_in_list_item_becomes_bold_paragraph() {
+    assert_eq!(
+        markdown_to_adf_content("- # Title\n- two"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([{"type": "paragraph", "content": [
+                {"type": "text", "text": "Title", "marks": [{"type": "strong"}]}
+            ]}])),
+            item(json!([para("two")])),
+        ]})]
+    );
+}
+
+#[test]
+fn heading_in_list_item_keeps_code_without_strong() {
+    assert_eq!(
+        markdown_to_adf_content("- ## run `make`"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([{"type": "paragraph", "content": [
+                {"type": "text", "text": "run ", "marks": [{"type": "strong"}]},
+                {"type": "text", "text": "make", "marks": [{"type": "code"}]}
+            ]}])),
+        ]})]
+    );
+}
+
+#[test]
+fn table_in_list_item_becomes_one_paragraph_per_row() {
+    assert_eq!(
+        markdown_to_adf_content("- x\n\n  | a | b |\n  |---|---|\n  | **1** |  |"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([
+                para("x"),
+                {"type": "paragraph", "content": [
+                    {"type": "text", "text": "a"},
+                    {"type": "text", "text": " | "},
+                    {"type": "text", "text": "b"}
+                ]},
+                {"type": "paragraph", "content": [
+                    {"type": "text", "text": "1", "marks": [{"type": "strong"}]},
+                    {"type": "text", "text": " | "}
+                ]}
+            ])),
+        ]})]
+    );
+}
+
+#[test]
+fn heading_and_table_outside_lists_are_unchanged() {
+    let out = markdown_to_adf_content("# T\n\n| a |\n|---|\n| 1 |");
+    assert_eq!(out[0]["type"], "heading");
+    assert_eq!(out[1]["type"], "table");
+}

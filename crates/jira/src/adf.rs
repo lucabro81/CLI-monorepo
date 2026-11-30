@@ -256,9 +256,9 @@ impl Builder {
     /// into the top-level `blocks` output if the stack is empty.
     fn emit_block(&mut self, node: Value) {
         match self.stack.last_mut() {
+            Some(Frame::ListItem(content)) => content.extend(fit_list_item_child(node)),
             Some(
-                Frame::ListItem(content)
-                | Frame::BulletList(content)
+                Frame::BulletList(content)
                 | Frame::OrderedList(content)
                 | Frame::Table(content)
                 | Frame::TableRow(_, content),
@@ -318,6 +318,54 @@ fn build_text_node(text: &str, marks: &[Value]) -> Value {
     } else {
         json!({"type": "text", "text": text, "marks": marks})
     }
+}
+
+/// ADF's `listItem` accepts only `paragraph`, `bulletList`, `orderedList`
+/// and `codeBlock` children (#278). A heading becomes a paragraph whose text
+/// is marked `strong` (except `code` text, which allows no mark but `link`);
+/// a table becomes one paragraph per row, cells separated by ` | `. Moving
+/// either out of the list would change its place in the text.
+fn fit_list_item_child(node: Value) -> Vec<Value> {
+    match node["type"].as_str() {
+        Some("heading") => {
+            let content: Vec<Value> = block_children(&node).iter().cloned().map(add_strong).collect();
+            vec![json!({"type": "paragraph", "content": content})]
+        }
+        Some("table") => block_children(&node)
+            .iter()
+            .map(|row| {
+                let mut content = Vec::new();
+                for (index, cell) in block_children(row).iter().enumerate() {
+                    if index > 0 {
+                        content.push(json!({"type": "text", "text": " | "}));
+                    }
+                    for paragraph in block_children(cell) {
+                        content.extend_from_slice(block_children(paragraph));
+                    }
+                }
+                json!({"type": "paragraph", "content": content})
+            })
+            .collect(),
+        _ => vec![node],
+    }
+}
+
+fn block_children(node: &Value) -> &[Value] {
+    node["content"].as_array().map_or(&[], Vec::as_slice)
+}
+
+/// Adds a `strong` mark to a text node, unless it carries `code`.
+fn add_strong(mut node: Value) -> Value {
+    if node["type"] != "text" {
+        return node;
+    }
+    let mut marks = node.get("marks").and_then(Value::as_array).cloned().unwrap_or_default();
+    if marks.iter().any(|m| m["type"] == "code" || m["type"] == "strong") {
+        return node;
+    }
+    marks.insert(0, json!({"type": "strong"}));
+    node["marks"] = Value::Array(marks);
+    node
 }
 
 fn heading_level_number(level: HeadingLevel) -> u8 {
