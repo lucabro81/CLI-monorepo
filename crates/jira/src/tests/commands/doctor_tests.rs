@@ -5,7 +5,7 @@ use serde_json::json;
 use atlassian_auth::Identity;
 use oauth_user_login::UserId;
 
-use super::{check_identities, check_pending_login};
+use super::{check_identities, check_pending_login, PERMISSION_KEYS};
 
 const NOW: u64 = 1_800_000_000;
 
@@ -165,4 +165,10 @@ mod revoked_token {
         server.join().unwrap();
         assert_eq!(api_check["status"], "error");
     }
+}
+
+#[test]
+fn permission_keys_include_link_issues_for_issue_link_commands() {
+    // `issue link add` and `issue create --link` need "Link Issues" (#279).
+    assert!(PERMISSION_KEYS.contains(&"LINK_ISSUES"));
 }
