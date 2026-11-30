@@ -287,3 +287,69 @@ fn heading_paragraph_and_list_together() {
         ]
     );
 }
+
+// Regression tests for #278: ADF allows the `code` mark only alone or with
+// `link`. `code` used to be stacked on every active mark, so `**`x`**`
+// produced `[strong, code]` and Jira refused the whole description with 400.
+
+#[test]
+fn inline_code_inside_bold_drops_strong() {
+    assert_eq!(
+        markdown_to_adf_content("**`scripts/deploy.ts`**"),
+        vec![json!({
+            "type": "paragraph",
+            "content": [{"type": "text", "text": "scripts/deploy.ts", "marks": [{"type": "code"}]}]
+        })]
+    );
+}
+
+#[test]
+fn inline_code_inside_italic_drops_em() {
+    assert_eq!(
+        markdown_to_adf_content("*`x`*"),
+        vec![json!({
+            "type": "paragraph",
+            "content": [{"type": "text", "text": "x", "marks": [{"type": "code"}]}]
+        })]
+    );
+}
+
+#[test]
+fn inline_code_inside_bold_italic_drops_both() {
+    assert_eq!(
+        markdown_to_adf_content("***`x`***"),
+        vec![json!({
+            "type": "paragraph",
+            "content": [{"type": "text", "text": "x", "marks": [{"type": "code"}]}]
+        })]
+    );
+}
+
+#[test]
+fn inline_code_inside_link_keeps_link() {
+    assert_eq!(
+        markdown_to_adf_content("[`c`](https://example.com)"),
+        vec![json!({
+            "type": "paragraph",
+            "content": [{"type": "text", "text": "c", "marks": [
+                {"type": "link", "attrs": {"href": "https://example.com"}},
+                {"type": "code"}
+            ]}]
+        })]
+    );
+}
+
+#[test]
+fn inline_code_inside_bold_text_drops_strong_only_on_the_code_node() {
+    assert_eq!(
+        markdown_to_adf_content("**a `b` c**"),
+        vec![json!({
+            "type": "paragraph",
+            "content": [
+                {"type": "text", "text": "a ", "marks": [{"type": "strong"}]},
+                {"type": "text", "text": "b", "marks": [{"type": "code"}]},
+                {"type": "text", "text": " c", "marks": [{"type": "strong"}]}
+            ]
+        })]
+    );
+}

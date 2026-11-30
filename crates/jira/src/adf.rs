@@ -68,9 +68,13 @@ impl Builder {
             Event::End(tag_end) => self.end(tag_end),
             Event::Text(text) => self.push_text(&text),
             Event::Code(text) => {
-                self.marks.push(json!({"type": "code"}));
-                self.push_text(&text);
-                self.marks.pop();
+                // ADF allows `code` only alone or with `link`: any other
+                // active mark (`strong`, `em`) is dropped for this node, or
+                // Jira rejects the whole document (#278).
+                let mut marks: Vec<Value> =
+                    self.marks.iter().filter(|m| m["type"] == "link").cloned().collect();
+                marks.push(json!({"type": "code"}));
+                self.push_inline(build_text_node(&text, &marks));
             }
             Event::SoftBreak | Event::HardBreak => self.push_inline(json!({"type": "hardBreak"})),
             // Rules, images, footnotes, tables, HTML, math, etc. have no ADF
