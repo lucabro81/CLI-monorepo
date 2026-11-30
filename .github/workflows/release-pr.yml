@@ -41,13 +41,21 @@ jobs:
           CRATE: ${{ matrix.crate }}
         run: |
           set -euo pipefail
-          latest_tag=$(git tag -l "${CRATE}-v*" | sort -V | tail -n1)
-          echo "latest_tag=$latest_tag" >> "$GITHUB_OUTPUT"
-          if [ -n "$latest_tag" ]; then
-            range="${latest_tag}..HEAD"
-          else
-            range="HEAD"
+          # release-tag.yml tags the Cargo.toml version whenever it has no tag
+          # yet, on this same push. An untagged version therefore means a
+          # release is in flight (e.g. this push is the merge of its release
+          # PR): reading the tags now would race with that run and re-open a
+          # PR for the version just released (#283). Skip; the next push to
+          # main recomputes against the new tag. This also covers a crate's
+          # first release: release-tag.yml tags its initial version.
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r --arg name "$CRATE" '.packages[] | select(.name == $name) | .version')
+          if ! git rev-parse --verify --quiet "refs/tags/${CRATE}-v${version}" >/dev/null; then
+            echo "${CRATE}-v${version} is not tagged yet (release in flight), skipping."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          range="${CRATE}-v${version}..HEAD"
           # Only feat/fix/perf/breaking-change commits actually warrant a
           # release — chore/ci/docs/refactor/style/test alone should not
           # (git-cliff itself has no config to exclude commit types from its
@@ -67,23 +75,12 @@ jobs:
         if: steps.check.outputs.release == 'true'
         env:
           CRATE: ${{ matrix.crate }}
-          LATEST_TAG: ${{ steps.check.outputs.latest_tag }}
         run: |
           set -euo pipefail
-          if [ -z "$LATEST_TAG" ]; then
-            # First release for this crate — nothing to bump from. git-cliff's
-            # --bumped-version falls back to a bare "0.1.0" (its initial_tag
-            # default) when no tag matches --tag-pattern, which then fails its
-            # own validation against that same pattern. There's nothing to
-            # bump here anyway: use the version already declared in Cargo.toml
-            # as this crate's first release version (same source release-tag.yml
-            # already uses to decide whether a tag is needed).
-            version=$(cargo metadata --no-deps --format-version 1 \
-              | jq -r --arg name "$CRATE" '.packages[] | select(.name == $name) | .version')
-          else
-            next=$(git-cliff --config cliff.toml --tag-pattern "^${CRATE}-v.*" --include-path "crates/${CRATE}/**" --bumped-version)
-            version="${next#${CRATE}-v}"
-          fi
+          # The check step guarantees the crate's Cargo.toml version is tagged,
+          # so git-cliff always has a tag to bump from.
+          next=$(git-cliff --config cliff.toml --tag-pattern "^${CRATE}-v.*" --include-path "crates/${CRATE}/**" --bumped-version)
+          version="${next#${CRATE}-v}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Skip — nothing to release
