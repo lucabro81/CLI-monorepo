@@ -4,7 +4,7 @@
 
 /// A value that can't be one path segment.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("'{value}' can't be part of an API path")]
+#[error("'{value}' can't be part of an API path (empty, '.' and '..' are refused): check the id or key you passed")]
 pub struct InvalidSegment {
     pub value: String,
 }

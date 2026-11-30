@@ -49,7 +49,7 @@ fn empty_dot_and_dot_dot_are_refused() {
 fn the_error_names_the_value() {
     assert_eq!(
         InvalidSegment { value: "..".to_string() }.to_string(),
-        "'..' can't be part of an API path"
+        "'..' can't be part of an API path (empty, '.' and '..' are refused): check the id or key you passed"
     );
 }
 
