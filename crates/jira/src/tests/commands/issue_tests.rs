@@ -2,7 +2,7 @@
 
 use super::{
     apply_stale_filter, build_browse_url, build_issue_link_body, expand_mentions_in_content,
-    check_single_link_type, link_description, parse_body_segments, parse_link_flag,
+    check_single_link_type, link_description, validate_link_id, parse_body_segments, parse_link_flag,
     resolve_link_type, validate_assign_target, BodySegment, LinkType,
 };
 use crate::error::CliError;
@@ -469,5 +469,27 @@ fn check_single_link_type_rejects_mixed_types_naming_them_and_the_fallback() {
             assert!(message.contains("jira issue link add"), "{message}");
         }
         other => panic!("unexpected {other:?}"),
+    }
+}
+
+// Regression guard: the link id goes into DELETE /issueLink/{id}; a non-numeric
+// value such as `../issue/KAN-1` would be normalized into another endpoint
+// (DELETE /issue/KAN-1) by URL parsing, and `link remove` has no --confirm.
+
+#[test]
+fn validate_link_id_accepts_digits() {
+    assert!(validate_link_id("35660").is_ok());
+}
+
+#[test]
+fn validate_link_id_rejects_anything_but_digits() {
+    for bad in ["", "../issue/KAN-1", "KAN-1", "35660/", " 35660", "3566a", "-1"] {
+        match validate_link_id(bad) {
+            Err(error @ CliError::InvalidLinkId { .. }) => {
+                let message = error.to_string();
+                assert!(message.contains("fields.issuelinks.id"), "{bad:?}: {message}");
+            }
+            other => panic!("{bad:?}: unexpected {other:?}"),
+        }
     }
 }

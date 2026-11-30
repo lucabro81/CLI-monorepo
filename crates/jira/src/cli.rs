@@ -21,7 +21,8 @@ pub struct Cli {
     /// command fails with an error reporting the byte size of the full response and
     /// its top-level field names, so you can retry with an informed --select. A few
     /// commands whose output is always small and fixed-shape (doctor, auth whoami, auth logout,
-    /// issue create/delete/assign/transitions/transition/comment add/comment remove) are
+    /// issue create/delete/assign/transitions/transition/comment add/comment remove/
+    /// link add/link types/link remove) are
     /// exempt and print in full regardless — see that command's own --help.
     /// This description is shared across every command and has no single
     /// correct path syntax. IMPORTANT: do NOT guess a path from this text —
@@ -368,7 +369,7 @@ pub enum LinkCommand {
     ///
     /// Always prints its full result regardless of --select — a small, synthesized
     /// confirmation object with the new link's id.
-    #[command(after_help = "Examples:\n  jira issue link add KAN-1 KAN-2 --type Blocks      # KAN-1 blocks KAN-2\n  jira issue link add KAN-3 KAN-1 --type relates     # KAN-3 relates to KAN-1\n  jira issue link add KAN-5 KAN-2 --type Duplicate   # KAN-5 duplicates KAN-2\n\nThe link reads FROM <outward> TO, with the type's outward wording (Blocks: \"blocks\"); TO shows the inward wording (\"is blocked by\").\nType names are site-specific and matched ignoring case: list them with `jira issue link types`.\nThe printed id is what `jira issue link remove` takes.")]
+    #[command(after_help = "Examples:\n  jira issue link add KAN-1 KAN-2 --type Blocks      # KAN-1 blocks KAN-2\n  jira issue link add KAN-3 KAN-1 --type relates     # KAN-3 relates to KAN-1\n  jira issue link add KAN-5 KAN-2 --type Duplicate   # KAN-5 duplicates KAN-2\n\nThe link reads FROM <outward> TO, with the type's outward wording (Blocks: \"blocks\"); TO shows the inward wording (\"is blocked by\").\nType names are site-specific and matched ignoring case: list them with `jira issue link types`.\nThe printed id is what `jira issue link remove` takes (null only if Jira's answer carries no Location header: then read it from `jira issue get FROM --select fields.issuelinks.id`).")]
     Add {
         /// Issue key the link starts from (the one that "blocks", "duplicates", ...), e.g. KAN-1
         from: String,
@@ -390,7 +391,7 @@ pub enum LinkCommand {
     /// confirmation object.
     #[command(after_help = "Examples:\n  jira issue link remove 35660\n  jira issue get KAN-1 --select fields.issuelinks.id,fields.issuelinks.type.name,fields.issuelinks.inwardIssue.key,fields.issuelinks.outwardIssue.key\n\nThe id is printed by `issue link add`, or read from an issue's fields.issuelinks (second example).")]
     Remove {
-        /// Link id, e.g. 35660
+        /// Link id (a number), e.g. 35660
         id: String,
     },
 }

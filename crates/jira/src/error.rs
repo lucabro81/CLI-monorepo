@@ -149,6 +149,13 @@ pub enum CliError {
     MixedLinkTypes { types: String },
 
     #[error(
+        "invalid link id '{id}': a link id is a number, e.g. 35660. It is the \"id\" printed by \
+        `jira issue link add`, or an issue's fields.issuelinks.id: \
+        jira issue get <KEY> --select fields.issuelinks.id,fields.issuelinks.type.name"
+    )]
+    InvalidLinkId { id: String },
+
+    #[error(
         "deleting {key} is permanent and cannot be undone. \
         Pass --confirm to execute: jira issue delete {key} --confirm"
     )]

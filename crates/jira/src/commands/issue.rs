@@ -203,6 +203,7 @@ pub fn run(command: IssueCommand, select: cli_fields::Select<'_>, identity: &Ide
         IssueCommand::Link {
             command: LinkCommand::Remove { id },
         } => {
+            validate_link_id(&id)?;
             let client = authenticated_client(identity)?;
             client.delete_issue_link(&id).map_err(client_error_to_cli)?;
             let result = serde_json::json!({"deleted": true, "id": id});
@@ -268,6 +269,16 @@ fn check_single_link_type(links: &[(String, String)]) -> Result<(), CliError> {
     }
     if types.len() > 1 {
         return Err(CliError::MixedLinkTypes { types: types.join(", ") });
+    }
+    Ok(())
+}
+
+/// A link id is all digits. Checked before it goes into `DELETE /issueLink/{id}`:
+/// anything else (`../issue/KAN-1`) could be normalized into another endpoint,
+/// and `issue link remove` has no `--confirm`.
+fn validate_link_id(id: &str) -> Result<(), CliError> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(CliError::InvalidLinkId { id: id.to_string() });
     }
     Ok(())
 }
