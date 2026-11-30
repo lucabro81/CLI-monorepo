@@ -263,3 +263,13 @@ fn dot_and_dot_dot_ids_fail_before_any_request() {
         }
     }
 }
+
+#[test]
+fn a_dot_dot_idp_id_fails_before_any_request() {
+    let (url, server) = mock_server(&[]);
+
+    let result = client(&url).get_idp("..");
+
+    assert!(server.join().unwrap().is_empty(), "no request may reach the server");
+    assert!(matches!(result, Err(ClientError::InvalidPathSegment(_))), "got {result:?}");
+}
