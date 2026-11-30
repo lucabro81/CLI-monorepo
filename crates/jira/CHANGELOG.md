@@ -19,6 +19,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *(jira)* ragged table rows keep the header width in ADF (#278)
 - *(jira)* adf.rs comments no longer list tables as unmapped (#278)
 - Merge pull request #280 from lucabro81/issue278 ([#280](https://github.com/lucabro81/CLI-monorepo/pull/280))
+- Release
+- Merge pull request #281 from lucabro81/release/jira ([#281](https://github.com/lucabro81/CLI-monorepo/pull/281))
+## [2.3.3](https://github.com/lucabro81/CLI-monorepo/compare/jira-v2.3.2...jira-v2.3.3) - 2026-11-30
+
+### Fixed
+- *(jira)* inline code keeps only a link mark in ADF (#278)
+- *(jira)* blocks inside a tight list item stay inside it in ADF (#278)
+- *(jira)* Markdown tables become ADF tables (#278)
+- *(jira)* headings and tables inside list items stay valid ADF (#278)
+
+### Other
+- *(jira)* document ADF tables and validity rules (#278)
+- *(jira)* e2e create with rich Markdown description (#278)
+- *(jira)* README lists the Markdown constructs simplified for ADF (#278)
+- *(jira)* ragged table rows keep the header width in ADF (#278)
+- *(jira)* adf.rs comments no longer list tables as unmapped (#278)
+- Merge pull request #280 from lucabro81/issue278 ([#280](https://github.com/lucabro81/CLI-monorepo/pull/280))
 ## [2.3.2](https://github.com/lucabro81/CLI-monorepo/compare/jira-v2.3.1...jira-v2.3.2) - 2026-10-09
 
 ### Fixed
