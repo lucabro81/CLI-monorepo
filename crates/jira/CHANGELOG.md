@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.4.1](https://github.com/lucabro81/CLI-monorepo/compare/jira-v2.4.0...jira-v2.4.1) - 2026-11-30
+
+### Fixed
+- *(jira)* caller keys and ids stay one URL path segment (#286)
+
+### Other
+- url-path-segment shared library, its use in each crate and in add-cli-command (#286)
+- Merge pull request #289 from lucabro81/issue286 ([#289](https://github.com/lucabro81/CLI-monorepo/pull/289))
 ## [2.4.0](https://github.com/lucabro81/CLI-monorepo/compare/jira-v2.3.3...jira-v2.4.0) - 2026-11-30
 
 ### Added
