@@ -95,7 +95,7 @@ impl Builder {
                 self.push_inline(build_text_node(&text, &marks));
             }
             Event::SoftBreak | Event::HardBreak => self.push_inline(json!({"type": "hardBreak"})),
-            // Rules, images, footnotes, tables, HTML, math, etc. have no ADF
+            // Rules, images, footnotes, HTML, math, etc. have no ADF
             // equivalent handled here — the minimal-effort choice is to skip
             // them rather than guess at a mapping; their inner text (if any)
             // still arrives via separate Text events and is not lost.
@@ -152,7 +152,7 @@ impl Builder {
                     self.marks.push(json!({"type": "link", "attrs": {"href": dest_url.to_string()}}));
                 }
             }
-            // Block quotes, images, tables, footnotes, definition lists, etc.
+            // Block quotes, images, footnotes, definition lists, etc.
             // have no ADF mapping in this converter — inline text inside
             // them (if any) still comes through as plain paragraph text
             // because there's no matching Start/End frame to divert it.
