@@ -350,7 +350,7 @@ cargo run -p jira -- issue link types
 
 ### `jira issue link remove <LINK_ID>`
 
-Deletes an issue link by id: the `id` printed by `issue link add`, or an issue's `fields.issuelinks[].id`. Prints `{"deleted": true, "id": "..."}`. No `--confirm`: a removed link can be added again.
+Deletes an issue link by id: the `id` printed by `issue link add`, or an issue's `fields.issuelinks[].id`. The id must be a number; anything else is refused before any request. Prints `{"deleted": true, "id": "..."}`. No `--confirm`: a removed link can be added again.
 
 ```sh
 cargo run -p jira -- issue get KAN-1 --select fields.issuelinks.id,fields.issuelinks.type.name,fields.issuelinks.outwardIssue.key,fields.issuelinks.inwardIssue.key
