@@ -165,6 +165,7 @@ pub fn client_error_to_cli(e: ClientError) -> CliError {
         ClientError::Request(reason) => CliError::ApiRequestFailed { reason },
         ClientError::Status { status, body } => CliError::ApiError { status, body },
         ClientError::Renewal(error) => *error,
+        ClientError::InvalidPathSegment(error) => CliError::InvalidPathSegment { value: error.value },
     }
 }
 

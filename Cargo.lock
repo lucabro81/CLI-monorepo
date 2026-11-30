@@ -359,6 +359,7 @@ dependencies = [
  "serde_urlencoded",
  "tempfile",
  "thiserror 1.0.69",
+ "url-path-segment",
 ]
 
 [[package]]
