@@ -23,8 +23,10 @@ several, run it again for the next one.
 gh pr list --head "release/<crate>" --state open
 ```
 
-If none exists, there are no releasable commits for that crate since its
-last tag — confirm with the user before doing anything else. Options: wait
+If none exists, either there are no releasable commits for that crate since
+its last tag, or the crate's `Cargo.toml` version is not tagged yet (a
+release is in flight: `release-pr.yml` skips the crate until `release-tag.yml`
+has pushed that tag, #283) — confirm with the user before doing anything else. Options: wait
 for the next push to `main` that touches `crates/<crate>/`, or manually
 trigger the workflow:
 
