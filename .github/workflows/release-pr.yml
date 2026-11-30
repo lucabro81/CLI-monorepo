@@ -85,7 +85,7 @@ jobs:
 
       - name: Skip — nothing to release
         if: steps.check.outputs.release != 'true'
-        run: echo "No releasable changes for ${{ matrix.crate }}, skipping."
+        run: echo "No release PR for ${{ matrix.crate }}; the check step above says why."
 
       - name: Create/reset local release branch
         if: steps.check.outputs.release == 'true'
