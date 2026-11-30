@@ -86,6 +86,12 @@ impl Builder {
     }
 
     fn start(&mut self, tag: Tag<'_>) {
+        if matches!(tag, Tag::Paragraph | Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::List(_)) {
+            // A block starting inside a tight list item follows the item's
+            // text, held in an implicit paragraph: close it first, or the
+            // block would be emitted outside the item (#278).
+            self.close_implicit_paragraph();
+        }
         match tag {
             Tag::Paragraph => self.stack.push(Frame::Paragraph(Vec::new())),
             Tag::Heading { level, .. } => {
@@ -176,11 +182,7 @@ impl Builder {
                 // inline nodes). A "loose" list's explicit paragraph is
                 // already closed and emitted by the time this runs, so this
                 // is a no-op for it.
-                if matches!(self.stack.last(), Some(Frame::Paragraph(_)))
-                    && let Some(Frame::Paragraph(content)) = self.stack.pop()
-                {
-                    self.emit_block(json!({"type": "paragraph", "content": content}));
-                }
+                self.close_implicit_paragraph();
                 if let Some(Frame::ListItem(content)) = self.stack.pop() {
                     self.emit_block(json!({"type": "listItem", "content": content}));
                 }
@@ -196,6 +198,21 @@ impl Builder {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Closes the implicit paragraph `push_inline` opens for a tight list
+    /// item's text, if one is open. An explicit paragraph never has a block
+    /// starting inside it, so a `Paragraph` frame directly above a
+    /// `ListItem` is always the implicit one.
+    fn close_implicit_paragraph(&mut self) {
+        let len = self.stack.len();
+        if len >= 2
+            && matches!(self.stack[len - 2], Frame::ListItem(_))
+            && matches!(self.stack[len - 1], Frame::Paragraph(_))
+            && let Some(Frame::Paragraph(content)) = self.stack.pop()
+        {
+            self.emit_block(json!({"type": "paragraph", "content": content}));
         }
     }
 
@@ -232,11 +249,9 @@ impl Builder {
                 // content with no surrounding Paragraph tag at all, but ADF's
                 // `listItem` schema requires a block child, not bare inline
                 // nodes — open an implicit paragraph frame to hold it.
-                // Closed explicitly in `end`'s `TagEnd::Item` arm, since
-                // there is no matching End event to close it here. Nested
-                // block content (e.g. a nested list) inside a tight item is
-                // not supported by this fallback — out of scope for the
-                // issue's mapping table, which has no nested-list case.
+                // Closed by `close_implicit_paragraph`, when a block starts
+                // inside the item (`start`) or the item ends (`TagEnd::Item`),
+                // since there is no matching End event to close it here.
                 self.stack.push(Frame::Paragraph(vec![node]));
             }
             _ => {

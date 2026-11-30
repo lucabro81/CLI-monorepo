@@ -353,3 +353,74 @@ fn inline_code_inside_bold_text_drops_strong_only_on_the_code_node() {
         })]
     );
 }
+
+// Regression tests for #278: in a tight list item the item's text opens an
+// implicit paragraph frame; a block starting after it (nested list, code
+// block) used to see that paragraph on top of the stack and was emitted at
+// top level, before the outer list, instead of inside its `listItem`.
+
+fn item(content: serde_json::Value) -> serde_json::Value {
+    let mut node = json!({"type": "listItem"});
+    node["content"] = content;
+    node
+}
+
+fn para(text: &str) -> serde_json::Value {
+    json!({"type": "paragraph", "content": [{"type": "text", "text": text}]})
+}
+
+#[test]
+fn nested_bullet_list_in_tight_ordered_item_stays_inside_the_item() {
+    assert_eq!(
+        markdown_to_adf_content("1. first\n   - nested\n2. second"),
+        vec![json!({"type": "orderedList", "content": [
+            item(json!([para("first"), {"type": "bulletList", "content": [item(json!([para("nested")]))]}])),
+            item(json!([para("second")])),
+        ]})]
+    );
+}
+
+#[test]
+fn two_levels_of_nesting_in_tight_items() {
+    assert_eq!(
+        markdown_to_adf_content("- a\n  - b\n    - c"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([para("a"), {"type": "bulletList", "content": [
+                item(json!([para("b"), {"type": "bulletList", "content": [item(json!([para("c")]))]}])),
+            ]}])),
+        ]})]
+    );
+}
+
+#[test]
+fn code_block_in_tight_item_stays_inside_the_item() {
+    assert_eq!(
+        markdown_to_adf_content("- item\n  ```\n  code\n  ```\n- two"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([para("item"), {"type": "codeBlock", "content": [{"type": "text", "text": "code\n"}]}])),
+            item(json!([para("two")])),
+        ]})]
+    );
+}
+
+#[test]
+fn paragraph_after_nested_list_in_item_keeps_its_order() {
+    assert_eq!(
+        markdown_to_adf_content("- a\n  - b\n\n  after\n- c"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([para("a"), {"type": "bulletList", "content": [item(json!([para("b")]))]}, para("after")])),
+            item(json!([para("c")])),
+        ]})]
+    );
+}
+
+#[test]
+fn nested_list_in_loose_item_is_unchanged() {
+    assert_eq!(
+        markdown_to_adf_content("- a\n\n  - b\n\n- c"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([para("a"), {"type": "bulletList", "content": [item(json!([para("b")]))]}])),
+            item(json!([para("c")])),
+        ]})]
+    );
+}
