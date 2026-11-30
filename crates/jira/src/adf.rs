@@ -23,13 +23,13 @@
 //! manufacture that would make an empty input acceptable — callers see the
 //! same `ApiError` any other empty-body request would produce.
 
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, LinkType, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 use serde_json::{json, Value};
 
 /// Converts `text` (Markdown) into a `Vec` of ADF block-level nodes.
 pub fn markdown_to_adf_content(text: &str) -> Vec<Value> {
     let mut builder = Builder::new();
-    for event in Parser::new(text) {
+    for event in Parser::new_ext(text, Options::ENABLE_TABLES) {
         builder.handle(event);
     }
     builder.finish()
@@ -46,6 +46,11 @@ enum Frame {
     BulletList(Vec<Value>),
     OrderedList(Vec<Value>),
     ListItem(Vec<Value>),
+    Table(Vec<Value>),
+    /// `true` for the header row (`TableHead`), whose cells are `tableHeader`.
+    TableRow(bool, Vec<Value>),
+    /// `true` for a header cell; holds the cell's inline content.
+    TableCell(bool, Vec<Value>),
 }
 
 struct Builder {
@@ -86,7 +91,10 @@ impl Builder {
     }
 
     fn start(&mut self, tag: Tag<'_>) {
-        if matches!(tag, Tag::Paragraph | Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::List(_)) {
+        if matches!(
+            tag,
+            Tag::Paragraph | Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::List(_) | Tag::Table(_)
+        ) {
             // A block starting inside a tight list item follows the item's
             // text, held in an implicit paragraph: close it first, or the
             // block would be emitted outside the item (#278).
@@ -114,6 +122,14 @@ impl Builder {
                 });
             }
             Tag::Item => self.stack.push(Frame::ListItem(Vec::new())),
+            // Column alignment has no ADF equivalent and is ignored.
+            Tag::Table(_) => self.stack.push(Frame::Table(Vec::new())),
+            Tag::TableHead => self.stack.push(Frame::TableRow(true, Vec::new())),
+            Tag::TableRow => self.stack.push(Frame::TableRow(false, Vec::new())),
+            Tag::TableCell => {
+                let header = matches!(self.stack.last(), Some(Frame::TableRow(true, _)));
+                self.stack.push(Frame::TableCell(header, Vec::new()));
+            }
             Tag::Strong => self.marks.push(json!({"type": "strong"})),
             Tag::Emphasis => self.marks.push(json!({"type": "em"})),
             Tag::Link { dest_url, link_type, .. } => {
@@ -187,6 +203,25 @@ impl Builder {
                     self.emit_block(json!({"type": "listItem", "content": content}));
                 }
             }
+            TagEnd::TableCell => {
+                if let Some(Frame::TableCell(header, content)) = self.stack.pop() {
+                    self.emit_block(json!({
+                        "type": if header { "tableHeader" } else { "tableCell" },
+                        "attrs": {},
+                        "content": [{"type": "paragraph", "content": content}]
+                    }));
+                }
+            }
+            TagEnd::TableHead | TagEnd::TableRow => {
+                if let Some(Frame::TableRow(_, content)) = self.stack.pop() {
+                    self.emit_block(json!({"type": "tableRow", "content": content}));
+                }
+            }
+            TagEnd::Table => {
+                if let Some(Frame::Table(content)) = self.stack.pop() {
+                    self.emit_block(json!({"type": "table", "content": content}));
+                }
+            }
             TagEnd::Strong | TagEnd::Emphasis => {
                 self.marks.pop();
             }
@@ -221,10 +256,16 @@ impl Builder {
     /// into the top-level `blocks` output if the stack is empty.
     fn emit_block(&mut self, node: Value) {
         match self.stack.last_mut() {
-            Some(Frame::ListItem(content) | Frame::BulletList(content) | Frame::OrderedList(content)) => {
+            Some(
+                Frame::ListItem(content)
+                | Frame::BulletList(content)
+                | Frame::OrderedList(content)
+                | Frame::Table(content)
+                | Frame::TableRow(_, content),
+            ) => {
                 content.push(node);
             }
-            Some(Frame::Paragraph(_) | Frame::Heading(..) | Frame::CodeBlock(..)) | None => {
+            Some(Frame::Paragraph(_) | Frame::Heading(..) | Frame::CodeBlock(..) | Frame::TableCell(..)) | None => {
                 self.blocks.push(node);
             }
         }
@@ -243,7 +284,9 @@ impl Builder {
 
     fn push_inline(&mut self, node: Value) {
         match self.stack.last_mut() {
-            Some(Frame::Paragraph(content) | Frame::Heading(_, content)) => content.push(node),
+            Some(Frame::Paragraph(content) | Frame::Heading(_, content) | Frame::TableCell(_, content)) => {
+                content.push(node);
+            }
             Some(Frame::ListItem(_)) => {
                 // Tight list item: pulldown-cmark delivers the item's inline
                 // content with no surrounding Paragraph tag at all, but ADF's

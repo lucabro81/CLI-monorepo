@@ -424,3 +424,77 @@ fn nested_list_in_loose_item_is_unchanged() {
         ]})]
     );
 }
+
+// Regression tests for #278: tables were not parsed at all (no
+// `ENABLE_TABLES`), so a Markdown table reached Jira as one paragraph of
+// `| a | b |` lines. They now map to ADF `table` nodes.
+
+fn cell(kind: &str, content: serde_json::Value) -> serde_json::Value {
+    let mut node = json!({"type": kind, "attrs": {}});
+    let mut paragraph = json!({"type": "paragraph"});
+    paragraph["content"] = content;
+    node["content"] = json!([paragraph]);
+    node
+}
+
+fn row(cells: Vec<serde_json::Value>) -> serde_json::Value {
+    let mut node = json!({"type": "tableRow"});
+    node["content"] = serde_json::Value::Array(cells);
+    node
+}
+
+fn text(t: &str) -> serde_json::Value {
+    json!([{"type": "text", "text": t}])
+}
+
+#[test]
+fn table_with_header_and_two_rows() {
+    assert_eq!(
+        markdown_to_adf_content("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |"),
+        vec![json!({"type": "table", "content": [
+            row(vec![cell("tableHeader", text("a")), cell("tableHeader", text("b"))]),
+            row(vec![cell("tableCell", text("1")), cell("tableCell", text("2"))]),
+            row(vec![cell("tableCell", text("3")), cell("tableCell", text("4"))]),
+        ]})]
+    );
+}
+
+#[test]
+fn table_cell_keeps_inline_marks_and_code_rule() {
+    assert_eq!(
+        markdown_to_adf_content("| h |\n|:-:|\n| **x `y`** |"),
+        vec![json!({"type": "table", "content": [
+            row(vec![cell("tableHeader", text("h"))]),
+            row(vec![cell("tableCell", json!([
+                {"type": "text", "text": "x ", "marks": [{"type": "strong"}]},
+                {"type": "text", "text": "y", "marks": [{"type": "code"}]}
+            ]))]),
+        ]})]
+    );
+}
+
+#[test]
+fn empty_table_cell_becomes_empty_paragraph() {
+    assert_eq!(
+        markdown_to_adf_content("| a | b |\n|---|---|\n|   | 2 |"),
+        vec![json!({"type": "table", "content": [
+            row(vec![cell("tableHeader", text("a")), cell("tableHeader", text("b"))]),
+            row(vec![cell("tableCell", json!([])), cell("tableCell", text("2"))]),
+        ]})]
+    );
+}
+
+#[test]
+fn paragraph_before_and_after_table() {
+    assert_eq!(
+        markdown_to_adf_content("before\n\n| a |\n|---|\n| 1 |\n\nafter"),
+        vec![
+            para("before"),
+            json!({"type": "table", "content": [
+                row(vec![cell("tableHeader", text("a"))]),
+                row(vec![cell("tableCell", text("1"))]),
+            ]}),
+            para("after"),
+        ]
+    );
+}
