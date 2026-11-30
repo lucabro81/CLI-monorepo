@@ -139,6 +139,7 @@ pub(crate) fn rejected_token_renewer(
 pub fn client_error_to_cli(e: ClientError) -> CliError {
     match e {
         ClientError::Renewal(error) => *error,
+        ClientError::InvalidPathSegment(error) => CliError::InvalidPathSegment { value: error.value },
         other => CliError::ApiRequestFailed { reason: other.to_string() },
     }
 }

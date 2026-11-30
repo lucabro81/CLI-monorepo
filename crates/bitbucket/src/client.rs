@@ -28,6 +28,14 @@ pub enum ClientError {
     Status { status: u16, body: String },
     /// Renewing the token after a 401 failed; carries the error for the user.
     Renewal(Box<CliError>),
+    /// A caller value can't be one URL path segment (#286); nothing was sent.
+    InvalidPathSegment(url_path_segment::InvalidSegment),
+}
+
+impl From<url_path_segment::InvalidSegment> for ClientError {
+    fn from(error: url_path_segment::InvalidSegment) -> Self {
+        ClientError::InvalidPathSegment(error)
+    }
 }
 
 impl std::fmt::Display for ClientError {
@@ -38,6 +46,7 @@ impl std::fmt::Display for ClientError {
                 write!(f, "Bitbucket returned status {status}: {body}")
             }
             ClientError::Renewal(error) => write!(f, "{error}"),
+            ClientError::InvalidPathSegment(error) => write!(f, "{error}"),
         }
     }
 }
@@ -87,46 +96,46 @@ impl BitbucketClient {
 
     /// Returns the repository identified by `workspace`/`repo_slug`, as raw JSON.
     pub fn get_repository(&self, workspace: &str, repo_slug: &str) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::path_repository(workspace, repo_slug))
+        self.get_json(&endpoints::path_repository(workspace, repo_slug)?)
     }
 
     /// Returns a page of repositories in `workspace`, as raw JSON.
     pub fn list_repositories(&self, workspace: &str, page: Option<u32>) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::path_repositories(workspace, page))
+        self.get_json(&endpoints::path_repositories(workspace, page)?)
     }
 
     /// Returns a page of members of `workspace`, as raw JSON.
     pub fn list_workspace_members(&self, workspace: &str, page: Option<u32>) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::path_workspace_members(workspace, page))
+        self.get_json(&endpoints::path_workspace_members(workspace, page)?)
     }
 
     /// Returns a page of branches in `workspace`/`repo_slug`, as raw JSON.
     pub fn list_branches(&self, workspace: &str, repo_slug: &str, page: Option<u32>) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::path_branches(workspace, repo_slug, page))
+        self.get_json(&endpoints::path_branches(workspace, repo_slug, page)?)
     }
 
     /// Creates a branch in `workspace`/`repo_slug` with the given JSON body.
     /// Returns the created branch, as raw JSON.
     pub fn create_branch(&self, workspace: &str, repo_slug: &str, body: &serde_json::Value) -> Result<serde_json::Value, ClientError> {
-        self.post_json(&endpoints::path_branches(workspace, repo_slug, None), body)
+        self.post_json(&endpoints::path_branches(workspace, repo_slug, None)?, body)
     }
 
     /// Returns the effective branching model for `workspace`/`repo_slug`
     /// (configured branch kinds, their prefixes, and enabled state), as raw JSON.
     pub fn get_branching_model(&self, workspace: &str, repo_slug: &str) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::path_branching_model(workspace, repo_slug))
+        self.get_json(&endpoints::path_branching_model(workspace, repo_slug)?)
     }
 
     /// Returns the pull request identified by `id` in `workspace`/`repo_slug`, as raw JSON.
     pub fn get_pull_request(&self, workspace: &str, repo_slug: &str, id: u64) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::path_pull_request(workspace, repo_slug, id))
+        self.get_json(&endpoints::path_pull_request(workspace, repo_slug, id)?)
     }
 
     /// Returns the raw unified diff for the pull request identified by `id` in
     /// `workspace`/`repo_slug`. `context` adds extra unchanged lines around each
     /// change; `path` restricts the diff to a single file.
     pub fn get_pull_request_diff(&self, workspace: &str, repo_slug: &str, id: u64, context: Option<u32>, path: Option<&str>) -> Result<String, ClientError> {
-        self.get_text(&endpoints::path_pull_request_diff(workspace, repo_slug, id, context, path))
+        self.get_text(&endpoints::path_pull_request_diff(workspace, repo_slug, id, context, path)?)
     }
 
     /// Returns a page of pull requests for `workspace`/`repo_slug`, as raw JSON.
@@ -139,7 +148,7 @@ impl BitbucketClient {
         state: Option<&str>,
         page: Option<u32>,
     ) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::path_pull_requests(workspace, repo_slug, state, page))
+        self.get_json(&endpoints::path_pull_requests(workspace, repo_slug, state, page)?)
     }
 
     /// Creates a pull request in `workspace`/`repo_slug` with the given JSON body.
@@ -150,7 +159,7 @@ impl BitbucketClient {
         repo_slug: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, ClientError> {
-        self.post_json(&endpoints::path_pull_requests(workspace, repo_slug, None, None), body)
+        self.post_json(&endpoints::path_pull_requests(workspace, repo_slug, None, None)?, body)
     }
 
     /// Updates the pull request identified by `id` in `workspace`/`repo_slug` with the
@@ -163,7 +172,7 @@ impl BitbucketClient {
         id: u64,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, ClientError> {
-        self.put_json(&endpoints::path_pull_request(workspace, repo_slug, id), body)
+        self.put_json(&endpoints::path_pull_request(workspace, repo_slug, id)?, body)
     }
 
     /// Adds a comment to the pull request identified by `id` in `workspace`/`repo_slug`.
@@ -175,7 +184,7 @@ impl BitbucketClient {
         id: u64,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, ClientError> {
-        self.post_json(&endpoints::path_pull_request_comments(workspace, repo_slug, id, None), body)
+        self.post_json(&endpoints::path_pull_request_comments(workspace, repo_slug, id, None)?, body)
     }
 
     /// Returns a page of comments (including deleted ones and replies) on the pull
@@ -187,7 +196,7 @@ impl BitbucketClient {
         id: u64,
         page: Option<u32>,
     ) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::path_pull_request_comments(workspace, repo_slug, id, page))
+        self.get_json(&endpoints::path_pull_request_comments(workspace, repo_slug, id, page)?)
     }
 
     /// Updates the comment identified by `comment_id` on pull request `id` in
@@ -201,25 +210,25 @@ impl BitbucketClient {
         comment_id: u64,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, ClientError> {
-        self.put_json(&endpoints::path_pull_request_comment(workspace, repo_slug, id, comment_id), body)
+        self.put_json(&endpoints::path_pull_request_comment(workspace, repo_slug, id, comment_id)?, body)
     }
 
     /// Approves the pull request identified by `id` in `workspace`/`repo_slug`.
     /// Returns the participant entry created by the approval, as raw JSON.
     pub fn approve_pull_request(&self, workspace: &str, repo_slug: &str, id: u64) -> Result<serde_json::Value, ClientError> {
-        self.post_json(&endpoints::path_pull_request_approve(workspace, repo_slug, id), &serde_json::json!({}))
+        self.post_json(&endpoints::path_pull_request_approve(workspace, repo_slug, id)?, &serde_json::json!({}))
     }
 
     /// Removes the current user's approval from the pull request identified by `id`
     /// in `workspace`/`repo_slug`.
     pub fn unapprove_pull_request(&self, workspace: &str, repo_slug: &str, id: u64) -> Result<(), ClientError> {
-        self.delete(&endpoints::path_pull_request_approve(workspace, repo_slug, id))
+        self.delete(&endpoints::path_pull_request_approve(workspace, repo_slug, id)?)
     }
 
     /// Declines the pull request identified by `id` in `workspace`/`repo_slug`.
     /// Returns the updated pull request, as raw JSON.
     pub fn decline_pull_request(&self, workspace: &str, repo_slug: &str, id: u64) -> Result<serde_json::Value, ClientError> {
-        self.post_json(&endpoints::path_pull_request_decline(workspace, repo_slug, id), &serde_json::json!({}))
+        self.post_json(&endpoints::path_pull_request_decline(workspace, repo_slug, id)?, &serde_json::json!({}))
     }
 
     /// Merges the pull request identified by `id` in `workspace`/`repo_slug` with the
@@ -232,7 +241,7 @@ impl BitbucketClient {
         id: u64,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, ClientError> {
-        self.post_json(&endpoints::path_pull_request_merge(workspace, repo_slug, id), body)
+        self.post_json(&endpoints::path_pull_request_merge(workspace, repo_slug, id)?, body)
     }
 
     /// Creates a repository at `workspace`/`repo_slug` with the given JSON body.
@@ -243,12 +252,12 @@ impl BitbucketClient {
         repo_slug: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, ClientError> {
-        self.post_json(&endpoints::path_repository(workspace, repo_slug), body)
+        self.post_json(&endpoints::path_repository(workspace, repo_slug)?, body)
     }
 
     /// Deletes the repository identified by `workspace`/`repo_slug`. Permanent.
     pub fn delete_repository(&self, workspace: &str, repo_slug: &str) -> Result<(), ClientError> {
-        self.delete(&endpoints::path_repository(workspace, repo_slug))
+        self.delete(&endpoints::path_repository(workspace, repo_slug)?)
     }
 
     fn get_json(&self, path: &str) -> Result<serde_json::Value, ClientError> {

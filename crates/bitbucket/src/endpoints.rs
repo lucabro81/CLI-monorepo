@@ -30,107 +30,102 @@ pub const BITBUCKET_API_BASE_URL: &str = "https://api.bitbucket.org/2.0";
 /// The authenticated user's account.
 pub const PATH_USER: &str = "/user";
 
+// Every caller value goes through `url_path_segment`: a workspace or repo slug
+// stays one path segment and a query value stays one value, so `..`, `/`, `?`,
+// `&` or `#` can't reach another endpoint or add parameters (#286).
+use url_path_segment::{encode, encode_query_value, InvalidSegment};
+
+/// `/repositories/<workspace>/<repo_slug>`, the base of every repository path.
+fn repository_base(workspace: &str, repo_slug: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("/repositories/{}/{}", encode(workspace)?, encode(repo_slug)?))
+}
+
+/// `base?a=1&b=2` (each value already encoded), or `base` without parameters.
+fn with_query(base: String, params: &[String]) -> String {
+    if params.is_empty() { base } else { format!("{base}?{}", params.join("&")) }
+}
+
 /// A single repository, identified by workspace slug and repo slug.
-pub fn path_repository(workspace: &str, repo_slug: &str) -> String {
-    format!("/repositories/{workspace}/{repo_slug}")
+pub fn path_repository(workspace: &str, repo_slug: &str) -> Result<String, InvalidSegment> {
+    repository_base(workspace, repo_slug)
 }
 
 /// Repositories within a workspace, optionally paginated.
-pub fn path_repositories(workspace: &str, page: Option<u32>) -> String {
-    match page {
-        Some(page) => format!("/repositories/{workspace}?page={page}"),
-        None => format!("/repositories/{workspace}"),
-    }
+pub fn path_repositories(workspace: &str, page: Option<u32>) -> Result<String, InvalidSegment> {
+    let base = format!("/repositories/{}", encode(workspace)?);
+    Ok(with_query(base, &page.map(|page| format!("page={page}")).into_iter().collect::<Vec<_>>()))
 }
 
 /// A single pull request, identified by its numeric ID.
-pub fn path_pull_request(workspace: &str, repo_slug: &str, id: u64) -> String {
-    format!("/repositories/{workspace}/{repo_slug}/pullrequests/{id}")
+pub fn path_pull_request(workspace: &str, repo_slug: &str, id: u64) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/pullrequests/{id}", repository_base(workspace, repo_slug)?))
 }
 
 /// Comments on a single pull request, identified by its numeric ID, optionally paginated.
-pub fn path_pull_request_comments(workspace: &str, repo_slug: &str, id: u64, page: Option<u32>) -> String {
-    match page {
-        Some(page) => format!("/repositories/{workspace}/{repo_slug}/pullrequests/{id}/comments?page={page}"),
-        None => format!("/repositories/{workspace}/{repo_slug}/pullrequests/{id}/comments"),
-    }
+pub fn path_pull_request_comments(workspace: &str, repo_slug: &str, id: u64, page: Option<u32>) -> Result<String, InvalidSegment> {
+    let base = format!("{}/comments", path_pull_request(workspace, repo_slug, id)?);
+    Ok(with_query(base, &page.map(|page| format!("page={page}")).into_iter().collect::<Vec<_>>()))
 }
 
 /// A single comment on a pull request. `PUT` to update its text.
-pub fn path_pull_request_comment(workspace: &str, repo_slug: &str, id: u64, comment_id: u64) -> String {
-    format!("/repositories/{workspace}/{repo_slug}/pullrequests/{id}/comments/{comment_id}")
+pub fn path_pull_request_comment(workspace: &str, repo_slug: &str, id: u64, comment_id: u64) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/comments/{comment_id}", path_pull_request(workspace, repo_slug, id)?))
 }
 
 /// The current user's approval of a pull request. `POST` to approve, `DELETE` to unapprove.
-pub fn path_pull_request_approve(workspace: &str, repo_slug: &str, id: u64) -> String {
-    format!("/repositories/{workspace}/{repo_slug}/pullrequests/{id}/approve")
+pub fn path_pull_request_approve(workspace: &str, repo_slug: &str, id: u64) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/approve", path_pull_request(workspace, repo_slug, id)?))
 }
 
 /// Declines a pull request. `POST` only.
-pub fn path_pull_request_decline(workspace: &str, repo_slug: &str, id: u64) -> String {
-    format!("/repositories/{workspace}/{repo_slug}/pullrequests/{id}/decline")
+pub fn path_pull_request_decline(workspace: &str, repo_slug: &str, id: u64) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/decline", path_pull_request(workspace, repo_slug, id)?))
 }
 
 /// Merges a pull request. `POST` only.
-pub fn path_pull_request_merge(workspace: &str, repo_slug: &str, id: u64) -> String {
-    format!("/repositories/{workspace}/{repo_slug}/pullrequests/{id}/merge")
+pub fn path_pull_request_merge(workspace: &str, repo_slug: &str, id: u64) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/merge", path_pull_request(workspace, repo_slug, id)?))
 }
 
 /// Members of a workspace, optionally paginated.
-pub fn path_workspace_members(workspace: &str, page: Option<u32>) -> String {
-    match page {
-        Some(page) => format!("/workspaces/{workspace}/members?page={page}"),
-        None => format!("/workspaces/{workspace}/members"),
-    }
+pub fn path_workspace_members(workspace: &str, page: Option<u32>) -> Result<String, InvalidSegment> {
+    let base = format!("/workspaces/{}/members", encode(workspace)?);
+    Ok(with_query(base, &page.map(|page| format!("page={page}")).into_iter().collect::<Vec<_>>()))
 }
 
 /// Branches within a repository, optionally paginated.
-pub fn path_branches(workspace: &str, repo_slug: &str, page: Option<u32>) -> String {
-    match page {
-        Some(page) => format!("/repositories/{workspace}/{repo_slug}/refs/branches?page={page}"),
-        None => format!("/repositories/{workspace}/{repo_slug}/refs/branches"),
-    }
+pub fn path_branches(workspace: &str, repo_slug: &str, page: Option<u32>) -> Result<String, InvalidSegment> {
+    let base = format!("{}/refs/branches", repository_base(workspace, repo_slug)?);
+    Ok(with_query(base, &page.map(|page| format!("page={page}")).into_iter().collect::<Vec<_>>()))
 }
 
 /// The effective branching model configured for a repository.
-pub fn path_branching_model(workspace: &str, repo_slug: &str) -> String {
-    format!("/repositories/{workspace}/{repo_slug}/branching-model")
+pub fn path_branching_model(workspace: &str, repo_slug: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/branching-model", repository_base(workspace, repo_slug)?))
 }
 
 /// The raw unified diff for a pull request, optionally with extra context lines
 /// around each change and/or restricted to a single file path.
-pub fn path_pull_request_diff(workspace: &str, repo_slug: &str, id: u64, context: Option<u32>, path: Option<&str>) -> String {
+pub fn path_pull_request_diff(workspace: &str, repo_slug: &str, id: u64, context: Option<u32>, path: Option<&str>) -> Result<String, InvalidSegment> {
     let mut params = Vec::new();
     if let Some(context) = context {
         params.push(format!("context={context}"));
     }
     if let Some(path) = path {
-        params.push(format!("path={path}"));
+        params.push(format!("path={}", encode_query_value(path)));
     }
-
-    let base = format!("/repositories/{workspace}/{repo_slug}/pullrequests/{id}/diff");
-    if params.is_empty() {
-        base
-    } else {
-        format!("{base}?{}", params.join("&"))
-    }
+    Ok(with_query(format!("{}/diff", path_pull_request(workspace, repo_slug, id)?), &params))
 }
 
 /// Pull requests for a repository, optionally filtered by `state`
 /// (`OPEN`, `MERGED`, `DECLINED`, `SUPERSEDED`) and paginated.
-pub fn path_pull_requests(workspace: &str, repo_slug: &str, state: Option<&str>, page: Option<u32>) -> String {
+pub fn path_pull_requests(workspace: &str, repo_slug: &str, state: Option<&str>, page: Option<u32>) -> Result<String, InvalidSegment> {
     let mut params = Vec::new();
     if let Some(state) = state {
-        params.push(format!("state={state}"));
+        params.push(format!("state={}", encode_query_value(state)));
     }
     if let Some(page) = page {
         params.push(format!("page={page}"));
     }
-
-    let base = format!("/repositories/{workspace}/{repo_slug}/pullrequests");
-    if params.is_empty() {
-        base
-    } else {
-        format!("{base}?{}", params.join("&"))
-    }
+    Ok(with_query(format!("{}/pullrequests", repository_base(workspace, repo_slug)?), &params))
 }

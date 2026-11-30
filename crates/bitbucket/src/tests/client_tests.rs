@@ -133,3 +133,69 @@ fn without_a_renewer_a_401_is_returned_as_is() {
     server.join().unwrap();
     assert!(matches!(err, ClientError::Status { status: 401, .. }), "got {err:?}");
 }
+
+// --- caller values in paths and queries (#286) ---
+// Regression tests: workspace/repo slugs went into paths raw (`..`, `/`, `?`
+// reached other endpoints) and pr diff's path / pr list's state went into the
+// query raw (`&` added parameters, `#` cut the URL).
+
+#[test]
+fn a_dot_dot_repo_slug_fails_before_any_request() {
+    let (url, server) = mock_server(&[]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let result = client.delete_repository("ws", "..");
+
+    assert!(server.join().unwrap().is_empty(), "no request may reach the server");
+    match result {
+        Err(ClientError::InvalidPathSegment(e)) => assert_eq!(e.value, ".."),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn slugs_with_slash_or_question_mark_stay_one_segment() {
+    let (url, server) = mock_server(&[("404 Not Found", "{}")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let _ = client.get_repository("ws/../other", "a?b");
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("GET /repositories/ws%2F..%2Fother/a%3Fb "), "got {}", requests[0]);
+}
+
+#[test]
+fn diff_path_and_pr_state_are_query_values() {
+    let (url, server) = mock_server(&[("200 OK", "diff"), ("200 OK", "{}")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    client.get_pull_request_diff("ws", "repo", 7, Some(3), Some("src/a&b.rs#x")).unwrap();
+    client.list_pull_requests("ws", "repo", Some("OPEN&page=9"), None).unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(
+        requests[0].starts_with("GET /repositories/ws/repo/pullrequests/7/diff?context=3&path=src%2Fa%26b.rs%23x "),
+        "got {}",
+        requests[0]
+    );
+    assert!(
+        requests[1].starts_with("GET /repositories/ws/repo/pullrequests?state=OPEN%26page%3D9 "),
+        "got {}",
+        requests[1]
+    );
+}
+
+#[test]
+fn plain_slugs_keep_today_s_paths() {
+    let (url, server) = mock_server(&[("200 OK", "{}"), ("200 OK", "{}"), ("200 OK", "{}")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    client.get_repository("ws", "my-repo").unwrap();
+    client.list_pull_requests("ws", "my-repo", Some("OPEN"), Some(2)).unwrap();
+    client.list_workspace_members("ws", None).unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("GET /repositories/ws/my-repo "), "got {}", requests[0]);
+    assert!(requests[1].starts_with("GET /repositories/ws/my-repo/pullrequests?state=OPEN&page=2 "), "got {}", requests[1]);
+    assert!(requests[2].starts_with("GET /workspaces/ws/members "), "got {}", requests[2]);
+}

@@ -353,3 +353,17 @@ mod rejected_token {
         assert_eq!(err.exit_code(), 1);
     }
 }
+
+#[test]
+fn an_invalid_path_segment_names_the_value() {
+    // #286: a value that can't be one URL path segment is refused before any request.
+    let error = super::client_error_to_cli(crate::client::ClientError::InvalidPathSegment(
+        url_path_segment::InvalidSegment { value: "..".to_string() },
+    ));
+    match &error {
+        crate::error::CliError::InvalidPathSegment { value } => assert_eq!(value, ".."),
+        other => panic!("unexpected {other:?}"),
+    }
+    let message = error.to_string();
+    assert!(message.contains("'..'") && message.contains("<workspace>/<repo_slug>"), "{message}");
+}
