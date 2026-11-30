@@ -21,6 +21,9 @@ pub enum ClientError {
     /// Renewing the token after a 401 failed; carries the error for the user.
     #[error("{0}")]
     Renewal(Box<CliError>),
+    /// A caller value can't be one URL path segment (#286); nothing was sent.
+    #[error(transparent)]
+    InvalidPathSegment(#[from] url_path_segment::InvalidSegment),
 }
 
 pub struct ZitadelClient {
@@ -100,7 +103,10 @@ impl ZitadelClient {
 
     /// `instance_url + base_path + "/" + segment`, with `segment` percent-encoded
     /// as one path segment (so an id containing `/` can't reach another endpoint).
+    /// `push` encodes but silently drops a `.`/`..` segment, so `""`, `.` and
+    /// `..` are refused first (#286).
     fn url_with_segment(&self, base_path: &str, segment: &str) -> Result<reqwest::Url, ClientError> {
+        url_path_segment::encode(segment)?;
         let mut url = reqwest::Url::parse(&format!("{}{base_path}", self.instance_url))
             .map_err(|e| ClientError::Request(format!("invalid URL: {e}")))?;
         url.path_segments_mut()

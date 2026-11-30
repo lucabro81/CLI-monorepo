@@ -244,3 +244,22 @@ fn without_a_renewer_a_401_is_returned_as_is() {
     server.join().unwrap();
     assert!(matches!(err, ClientError::Status { status: 401, .. }), "got {err:?}");
 }
+
+// Regression tests for #286: path_segments_mut().push already encodes `/ ? #`,
+// but it silently drops a "." or ".." segment, so `get_user("..")` asked for
+// GET /v2/users (another endpoint) instead of failing.
+
+#[test]
+fn dot_and_dot_dot_ids_fail_before_any_request() {
+    for id in ["..", ".", ""] {
+        let (url, server) = mock_server(&[]);
+
+        let result = client(&url).get_user(id);
+
+        assert!(server.join().unwrap().is_empty(), "{id:?}: no request may reach the server");
+        match result {
+            Err(ClientError::InvalidPathSegment(e)) => assert_eq!(e.value, id),
+            other => panic!("{id:?}: unexpected {other:?}"),
+        }
+    }
+}
