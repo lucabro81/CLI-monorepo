@@ -279,7 +279,7 @@ fn link_description(from: &str, to: &str, link_type: &LinkType) -> String {
 
 /// `POST /issueLink`'s body. Verified live: `inwardIssue` is the side that reads
 /// with the outward wording, so FROM goes there ("FROM blocks TO").
-fn build_issue_link_body(from: &str, to: &str, type_name: &str) -> serde_json::Value {
+pub(crate) fn build_issue_link_body(from: &str, to: &str, type_name: &str) -> serde_json::Value {
     serde_json::json!({
         "type": {"name": type_name},
         "inwardIssue": {"key": from},

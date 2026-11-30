@@ -259,6 +259,89 @@ fn e2e_issue_create_rich_markdown() {
     assert_eq!(first_item[1]["type"], "bulletList", "nested list must stay inside its item");
 }
 
+/// The ids and directions of `key`'s links: (link id, type name, outward key, inward key).
+fn issue_links(client: &JiraClient, key: &str) -> Vec<(String, String, Option<String>, Option<String>)> {
+    let issue = client.get_issue(key).expect("get_issue should succeed");
+    issue["fields"]["issuelinks"]
+        .as_array()
+        .expect("issuelinks must be an array")
+        .iter()
+        .map(|link| {
+            let key_of = |side: &str| link[side]["key"].as_str().map(str::to_string);
+            (
+                link["id"].as_str().unwrap_or_default().to_string(),
+                link["type"]["name"].as_str().unwrap_or_default().to_string(),
+                key_of("outwardIssue"),
+                key_of("inwardIssue"),
+            )
+        })
+        .collect()
+}
+
+/// #279: `issue link add` semantics end to end — FROM in inwardIssue reads
+/// "FROM blocks TO", the id comes back from the Location header, and remove
+/// deletes exactly that link.
+#[test]
+#[ignore = "e2e: requires credentials and JIRA_E2E_PROJECT"]
+fn e2e_issue_link_lifecycle() {
+    let (client, creds) = setup();
+    let project = project_key();
+    let from = client
+        .create_issue(&project, "Task", &e2e_summary("link-from"), None, None, None, None, &[])
+        .expect("create_issue (from) should succeed")["key"]
+        .as_str()
+        .expect("key")
+        .to_string();
+    let _from_guard = IssueGuard::new(&from, creds.clone());
+    let to = client
+        .create_issue(&project, "Task", &e2e_summary("link-to"), None, None, None, None, &[])
+        .expect("create_issue (to) should succeed")["key"]
+        .as_str()
+        .expect("key")
+        .to_string();
+    let _to_guard = IssueGuard::new(&to, creds);
+
+    let id = client
+        .create_issue_link(&crate::commands::issue::build_issue_link_body(&from, &to, "Blocks"))
+        .expect("create_issue_link should succeed")
+        .expect("Location must carry the link id");
+
+    // FROM sees TO as its outward issue ("FROM blocks TO"); TO sees FROM as inward.
+    assert_eq!(issue_links(&client, &from), vec![(id.clone(), "Blocks".to_string(), Some(to.clone()), None)]);
+    assert_eq!(issue_links(&client, &to), vec![(id.clone(), "Blocks".to_string(), None, Some(from.clone()))]);
+
+    client.delete_issue_link(&id).expect("delete_issue_link should succeed");
+    assert!(issue_links(&client, &from).is_empty(), "link must be gone after remove");
+}
+
+/// #279: `issue create --link` creates the issue already linked ("NEW <outward> KEY").
+#[test]
+#[ignore = "e2e: requires credentials and JIRA_E2E_PROJECT"]
+fn e2e_issue_create_with_links() {
+    let (client, creds) = setup();
+    let project = project_key();
+    let target = client
+        .create_issue(&project, "Task", &e2e_summary("link-target"), None, None, None, None, &[])
+        .expect("create_issue (target) should succeed")["key"]
+        .as_str()
+        .expect("key")
+        .to_string();
+    let _target_guard = IssueGuard::new(&target, creds.clone());
+
+    let links = [("Relates".to_string(), target.clone())];
+    let created = client
+        .create_issue(&project, "Task", &e2e_summary("link-new"), None, None, None, None, &links)
+        .expect("create_issue with a link should succeed")["key"]
+        .as_str()
+        .expect("key")
+        .to_string();
+    let _created_guard = IssueGuard::new(&created, creds);
+
+    let found = issue_links(&client, &created);
+    assert_eq!(found.len(), 1, "got {found:?}");
+    assert_eq!((found[0].1.as_str(), found[0].2.as_deref()), ("Relates", Some(target.as_str())));
+}
+
 #[test]
 #[ignore = "e2e: requires credentials and JIRA_E2E_PROJECT"]
 fn e2e_issue_create_with_parent() {
