@@ -19,7 +19,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [jira, bitbucket, google-chat, atlassian-admin, confluence, zitadel]
+        # google-chat is frozen: left out so its unreleased commits don't keep
+        # re-opening release/google-chat on every push. Add it back to resume
+        # its releases (release-tag.yml still lists it).
+        crate: [jira, bitbucket, atlassian-admin, confluence, zitadel]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
