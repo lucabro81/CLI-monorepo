@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.4.0](https://github.com/lucabro81/CLI-monorepo/compare/jira-v2.3.3...jira-v2.4.0) - 2026-11-30
+
+### Added
+- *(jira)* doctor checks the Link Issues permission (#279)
+- *(jira)* issue link add/types/remove and issue create --link (#279)
+
+### Fixed
+- *(jira)* issue link remove refuses a non-numeric link id (#279)
+
+### Other
+- *(jira)* e2e for issue link lifecycle and create --link (#279)
+- *(jira)* document issue link commands and create --link (#279)
+- *(jira)* link id validation in README and CLAUDE.md (#279)
+- *(jira)* no stray space in --select's exempt command list (#279)
+- Merge pull request #287 from lucabro81/issue279 ([#287](https://github.com/lucabro81/CLI-monorepo/pull/287))
 ## [2.3.3](https://github.com/lucabro81/CLI-monorepo/compare/jira-v2.3.2...jira-v2.3.3) - 2026-11-30
 
 ### Fixed
