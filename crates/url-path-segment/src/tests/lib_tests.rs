@@ -3,7 +3,7 @@
 // `../../KAN-2` reached another endpoint (DELETE /issue/KAN-2) and `?` moved
 // the rest of the path into the query.
 
-use super::{encode, InvalidSegment};
+use super::{encode, encode_query_value, InvalidSegment};
 
 #[test]
 fn a_plain_key_or_id_is_unchanged() {
@@ -51,4 +51,16 @@ fn the_error_names_the_value() {
         InvalidSegment { value: "..".to_string() }.to_string(),
         "'..' can't be part of an API path"
     );
+}
+
+#[test]
+fn a_query_value_keeps_only_unreserved_characters() {
+    assert_eq!(encode_query_value("OPEN"), "OPEN");
+    assert_eq!(encode_query_value("src/main-v2_x.rs~"), "src%2Fmain-v2_x.rs~");
+}
+
+#[test]
+fn a_query_value_cannot_add_parameters_or_cut_the_url() {
+    assert_eq!(encode_query_value("OPEN&page=9"), "OPEN%26page%3D9");
+    assert_eq!(encode_query_value("a#b?c d+e%"), "a%23b%3Fc%20d%2Be%25");
 }
