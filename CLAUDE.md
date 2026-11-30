@@ -16,7 +16,7 @@ Monorepo: single Cargo workspace holding many CLI tools, one per external servic
 ## Development approach
 
 - Build CLIs incrementally: start with the smallest useful command set, add new commands only when a concrete need arises. Don't pre-build a full surface area for a service.
-- Each CLI lives as its own crate/binary in the workspace, named after the service it wraps, under `crates/<service>/`. The exceptions are `crates/cli-fields`, `crates/atlassian-auth` and `crates/oauth-user-login`, shared libraries (not binaries, no service of their own) — see the "Shared library: ..." sections below.
+- Each CLI lives as its own crate/binary in the workspace, named after the service it wraps, under `crates/<service>/`. The exceptions are `crates/cli-fields`, `crates/atlassian-auth`, `crates/oauth-user-login` and `crates/url-path-segment`, shared libraries (not binaries, no service of their own) — see the "Shared library: ..." sections below.
 - Update this CLAUDE.md, the crate's own CLAUDE.md, and project memory after every significant addition or change — keep them in sync with codebase state.
 - When adding a new crate, add a row for it to the table in the root [README.md](README.md).
 - To add a new CLI crate from scratch, use the `new-cli-crate` skill (`.claude/skills/new-cli-crate/`). To add a command/subcommand to an existing crate, use `add-cli-command` (`.claude/skills/add-cli-command/`). Both skills open a tracking GitHub issue and a linked branch before writing any code — see "Feature workflow" below.
@@ -51,7 +51,7 @@ Applies to work driven by the `new-cli-crate` and `add-cli-command` skills (see 
 Known edge cases, deferred fixes, and design notes (documented tradeoffs that aren't scheduled) are tracked as GitHub issues, labeled instead of using an ID prefix per crate:
 
 - **Type** (pick one): `bug`, `enhancement`, `tech-debt` (internal robustness/coverage improvement, not user-facing), `design-note` (a decision already made and documented, not scheduled to change), `needs-verification` (implemented but not confirmed live).
-- **Scope** (pick one): the crate name (`jira`, `bitbucket`, `google-chat`, `cli-fields`, `atlassian-auth`, `oauth-user-login`, `atlassian-admin`, `confluence`, `zitadel`) or `cross-crate` for anything spanning multiple crates or repo-wide tooling/CI.
+- **Scope** (pick one): the crate name (`jira`, `bitbucket`, `google-chat`, `cli-fields`, `atlassian-auth`, `oauth-user-login`, `url-path-segment`, `atlassian-admin`, `confluence`, `zitadel`) or `cross-crate` for anything spanning multiple crates or repo-wide tooling/CI.
 
 ```sh
 gh issue create --title "<crate>: <short description>" --label "<type>,<scope>" --body "<what was found, current behaviour, why deferred, what a fix would look like>"
@@ -107,6 +107,15 @@ The provider-agnostic half of every human login (`auth login --user`) lives once
 **Remote (two-step) login** (`auth login --user <id> --remote`, issue #146): for a person who is not at the CLI's machine. `PendingLogin::new(redirect_uri, with_pkce, now)` + `save(path)` store `state`, the optional PKCE verifier and the optional redirect URI in that person's `<config_dir>/<cli_dir>/users/<id>/pending-login.json` (mode 0600, valid 10 minutes; one per person, so several people can be mid-login at once); `take_pending_login(path, state, now)` returns it and removes the file (state single-use, consumed before the code exchange; a mismatched state leaves it in place); `pending_login_status` feeds `doctor`'s informational `pending_login` check; `rfc3339_utc` formats `expires_at`. Every crate exposes the same shape: step 1 `--user <id> --remote [--redirect-uri <url>]` prints `{authorize_url, state, expires_at}` (no browser, no port), step 2 `--user <id> --code <code> --state <state>` saves credentials and prints `auth whoami`. Implemented in `zitadel`, `jira`, `confluence` and `bitbucket` (its `--redirect-uri` is optional: without it Bitbucket uses the consumer's only callback URL, #250); `google-chat` pending (#152).
 
 Provider-specific parts stay in each crate: the authorize URL's parameters, the token endpoint and its auth style (Basic vs public PKCE client), scopes, and refresh semantics. **Used by**: `atlassian-auth` (hence `jira` and `confluence`, whose clients also use `BearerToken` directly), `bitbucket` (state, listener and `BearerToken` — Bitbucket has no PKCE), `google-chat`, `zitadel` (including `BearerToken`), `atlassian-admin` (only `write_secret_file`, for its `app.json`, #218).
+
+## Shared library: `crates/url-path-segment`
+
+Every caller value that goes into an API URL passes through `crates/url-path-segment` (workspace-local, not published), issue #286. Building paths with `format!("/issue/{key}")` let a value leave its place: `jira issue comment remove KAN-1 ../../KAN-2` became `DELETE /issue/KAN-2` (the URL parser resolves `..`, even percent-encoded), a `?` moved the rest of the path into the query, an `&` in a query value added parameters.
+
+- `encode(value) -> Result<String, InvalidSegment>`: one path segment. Refuses `""`, `.` and `..` (a URL parser drops or resolves them, and `path_segments_mut().push` drops them silently too), percent-encodes `/ ? # %`, `\`, space, non-ASCII and the other characters `url` encodes in a path. `%` is encoded, so `%2e%2e` stays literal.
+- `encode_query_value(value) -> String`: one query value; everything but `A-Z a-z 0-9 - . _ ~` is encoded.
+
+Each crate's `endpoints.rs` builders taking caller strings return `Result<String, InvalidSegment>`; `ClientError::InvalidPathSegment` (`From<InvalidSegment>`) carries it, and `context::client_error_to_cli` turns it into `CliError::InvalidPathSegment { value }`, naming the value and where valid ones come from. Nothing is sent. zitadel keeps `url_with_segment` (`push` encodes) and calls `encode` first only to refuse `.`/`..`. **A new command that puts a caller value in a URL goes through these functions**; numeric ids typed as `u64` need nothing. **Used by**: `jira`, `confluence`, `bitbucket`, `atlassian-admin`, `zitadel` (not `google-chat`, frozen).
 
 ## Service and per-person identities (issues #164, #175)
 

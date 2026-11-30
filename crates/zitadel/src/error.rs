@@ -117,6 +117,13 @@ pub enum CliError {
     ApiNotFound { body: String },
 
     #[error(
+        "'{value}' can't be used as a user id or IdP id: it would not stay one part of the API \
+        path (empty, '.' and '..' are refused). Nothing was sent. Check the value you passed — \
+        find ids with the matching search/list command (e.g. zitadel user search)"
+    )]
+    InvalidPathSegment { value: String },
+
+    #[error(
         "ZITADEL API returned status {status}: {body}. A 4xx means the request was rejected — \
         check the flags against the command's --help; a 5xx is a ZITADEL-side error — retry later."
     )]

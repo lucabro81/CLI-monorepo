@@ -32,27 +32,32 @@ pub const PATH_TEMPLATE_PAGE: &str = "/wiki/rest/api/template/page";
 pub const PATH_PAGES: &str = "/wiki/api/v2/pages";
 pub const PATH_SPACES: &str = "/wiki/api/v2/spaces";
 
+// Every caller value goes through `url_path_segment::encode`: it stays one
+// path segment, so `../<id>` or `123?purge=true` can't reach another endpoint
+// or the query string (#286).
+use url_path_segment::{encode, InvalidSegment};
+
 /// `/wiki/api/v2/pages/<id>`
-pub fn page_path(id: &str) -> String {
-    format!("{PATH_PAGES}/{id}")
+pub fn page_path(id: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("{PATH_PAGES}/{}", encode(id)?))
 }
 
 /// `/wiki/api/v2/pages/<id>/direct-children` (`/children` is deprecated in v2)
-pub fn page_direct_children_path(id: &str) -> String {
-    format!("{PATH_PAGES}/{id}/direct-children")
+pub fn page_direct_children_path(id: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/direct-children", page_path(id)?))
 }
 
 /// `/wiki/api/v2/pages/<id>/footer-comments`
-pub fn page_footer_comments_path(id: &str) -> String {
-    format!("{PATH_PAGES}/{id}/footer-comments")
+pub fn page_footer_comments_path(id: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/footer-comments", page_path(id)?))
 }
 
 /// `/wiki/api/v2/pages/<id>/ancestors`
-pub fn page_ancestors_path(id: &str) -> String {
-    format!("{PATH_PAGES}/{id}/ancestors")
+pub fn page_ancestors_path(id: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/ancestors", page_path(id)?))
 }
 
 /// `/wiki/rest/api/template/<id>`
-pub fn template_path(id: &str) -> String {
-    format!("{PATH_TEMPLATE}/{id}")
+pub fn template_path(id: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("{PATH_TEMPLATE}/{}", encode(id)?))
 }

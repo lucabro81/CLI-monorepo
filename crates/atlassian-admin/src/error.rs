@@ -41,6 +41,13 @@ pub enum CliError {
     #[error("Atlassian Admin API request failed: {reason}")]
     ApiRequestFailed { reason: String },
 
+    #[error(
+        "'{value}' can't be used as an account_id or org id: it would not stay one part of the \
+        API path (empty, '.' and '..' are refused). Nothing was sent. Check the value you passed, \
+        e.g. an account_id like 5b10ac8d82e05b22cc7d4ef5 (list them with `atlassian-admin user list`)"
+    )]
+    InvalidPathSegment { value: String },
+
     #[error("failed to serialize response to JSON: {reason}")]
     JsonSerialize { reason: String },
 

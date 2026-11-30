@@ -77,7 +77,7 @@ src/
                     add_next_cursor(value) (issue #271),
                     client_error_to_cli(e). Shared by all command handlers.
   endpoints.rs    — URL/path constants for the Confluence Cloud REST API
-                    (both v1 and v2), used by client.rs. No logic. Atlassian
+                    (both v1 and v2), used by client.rs; every caller value in a path through url_path_segment::encode (builders return Result, ClientError::InvalidPathSegment → CliError::InvalidPathSegment, #286). Atlassian
                     OAuth endpoints (used by auth.rs) live in
                     `atlassian_auth::endpoints` instead (shared with jira).
   error.rs        — CliError (top-level, thiserror-derived), including a

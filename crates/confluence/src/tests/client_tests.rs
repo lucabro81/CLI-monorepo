@@ -134,3 +134,60 @@ fn without_a_renewer_a_401_is_returned_as_is() {
     server.join().unwrap();
     assert!(matches!(err, ClientError::Status { status: 401, .. }), "got {err:?}");
 }
+
+// --- caller values in paths (#286) ---
+// Regression tests: ids were put into paths raw, so `../<other id>` reached
+// another page and `?purge=true` could turn a trash into a permanent delete.
+
+#[test]
+fn a_page_id_with_a_query_cannot_add_purge() {
+    let (url, server) = mock_server(&[("404 Not Found", "{}")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let _ = client.delete_page("123?purge=true", false);
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("DELETE /wiki/api/v2/pages/123%3Fpurge=true "), "got {}", requests[0]);
+}
+
+#[test]
+fn a_traversal_page_id_stays_one_segment() {
+    let (url, server) = mock_server(&[("404 Not Found", "{}")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let _ = client.delete_template("../../api/v2/pages/123");
+
+    let requests = server.join().unwrap();
+    assert!(
+        requests[0].starts_with("DELETE /wiki/rest/api/template/..%2F..%2Fapi%2Fv2%2Fpages%2F123 "),
+        "got {}",
+        requests[0]
+    );
+}
+
+#[test]
+fn a_dot_dot_page_id_fails_before_any_request() {
+    let (url, server) = mock_server(&[]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let result = client.get_page_without_body("..");
+
+    assert!(server.join().unwrap().is_empty(), "no request may reach the server");
+    match result {
+        Err(ClientError::InvalidPathSegment(e)) => assert_eq!(e.value, ".."),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn plain_page_ids_keep_today_s_paths() {
+    let (url, server) = mock_server(&[("200 OK", "{}"), ("204 No Content", "")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    client.get_page("123", "storage").unwrap();
+    client.delete_page("123", true).unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("GET /wiki/api/v2/pages/123?body-format=storage "), "got {}", requests[0]);
+    assert!(requests[1].starts_with("DELETE /wiki/api/v2/pages/123?purge=true "), "got {}", requests[1]);
+}

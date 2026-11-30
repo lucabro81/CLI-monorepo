@@ -101,7 +101,10 @@ established in the conversation.
 
 Sketch (briefly, in your own response, not a separate doc):
 
-- The `endpoints.rs` constant(s)/path-builder function(s) needed.
+- The `endpoints.rs` constant(s)/path-builder function(s) needed. Every caller
+  value in a path goes through `url_path_segment::encode` (and a query value
+  built by hand through `encode_query_value`), so the builder returns
+  `Result` — see root `CLAUDE.md`'s "Shared library: crates/url-path-segment".
 - The `client.rs` method signature (return type: raw `serde_json::Value`
   unless there's a strong reason for a typed struct, per existing pattern;
   reuse existing `get_json`/`post_json`-style helpers, adding a new one only

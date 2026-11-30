@@ -29,8 +29,12 @@ src/
                     get_user]
   cli.rs          — clap structs: Cli (--select global), Command,
                     UserCommand. No logic.
-  context.rs      — config_dir(), authenticated_client(), print_json(value, select)
-  endpoints.rs    — URL/path constants for the Atlassian Organization Admin API.
+  context.rs      — config_dir(), authenticated_client(), print_json(value, select),
+                    client_error_to_cli(e) (#286)
+  endpoints.rs    — URL/path constants for the Atlassian Organization Admin API;
+                    account/org ids through url_path_segment::encode (builders return
+                    Result; context::client_error_to_cli maps ClientError::InvalidPathSegment
+                    to CliError::InvalidPathSegment, anything else to ApiRequestFailed, #286).
   error.rs        — CliError (top-level, thiserror-derived), including a
                     transparent Select variant wrapping cli_fields::RenderError,
                     IoError and EmptyInput for init's prompts.

@@ -105,6 +105,7 @@ pub fn client_error_to_cli(error: ClientError) -> CliError {
     match error {
         ClientError::Request(reason) => CliError::ApiRequestFailed { reason },
         ClientError::Renewal(error) => *error,
+        ClientError::InvalidPathSegment(error) => CliError::InvalidPathSegment { value: error.value },
         ClientError::Status { status: 401, body } => CliError::ApiUnauthorized { body },
         ClientError::Status { status: 403, body } => CliError::ApiForbidden { body },
         ClientError::Status { status: 404, body } => CliError::ApiNotFound { body },

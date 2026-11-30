@@ -32,6 +32,14 @@ pub enum ClientError {
     Status { status: u16, body: String },
     /// Renewing the token after a 401 failed; carries the error for the user.
     Renewal(Box<CliError>),
+    /// A caller value can't be one URL path segment (#286); nothing was sent.
+    InvalidPathSegment(url_path_segment::InvalidSegment),
+}
+
+impl From<url_path_segment::InvalidSegment> for ClientError {
+    fn from(error: url_path_segment::InvalidSegment) -> Self {
+        ClientError::InvalidPathSegment(error)
+    }
 }
 
 impl std::fmt::Display for ClientError {
@@ -42,6 +50,7 @@ impl std::fmt::Display for ClientError {
                 write!(f, "Confluence returned status {status}: {body}")
             }
             ClientError::Renewal(error) => write!(f, "{error}"),
+            ClientError::InvalidPathSegment(error) => write!(f, "{error}"),
         }
     }
 }
@@ -104,13 +113,13 @@ impl ConfluenceClient {
     /// `export_view`, v2's `body-format` values), as raw JSON. v2 omits the body
     /// entirely unless a `body-format` is requested.
     pub fn get_page(&self, id: &str, body_format: &str) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&format!("{}?body-format={body_format}", endpoints::page_path(id)))
+        self.get_json(&format!("{}?body-format={body_format}", endpoints::page_path(id)?))
     }
 
     /// Gets a page without its body (`id`, `title`, `status`, ...): `page
     /// ancestors` only needs the title.
     pub fn get_page_without_body(&self, id: &str) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::page_path(id))
+        self.get_json(&endpoints::page_path(id)?)
     }
 
     /// Lists a page's direct children, cursor-paginated, and returns the raw
@@ -127,7 +136,7 @@ impl ConfluenceClient {
         }
         let query = serde_urlencoded::to_string(&params)
             .map_err(|e| ClientError::Request(format!("failed to encode query params: {e}")))?;
-        self.get_json(&format!("{}?{query}", endpoints::page_direct_children_path(id)))
+        self.get_json(&format!("{}?{query}", endpoints::page_direct_children_path(id)?))
     }
 
     /// Lists a page's footer comments with their storage bodies (v2 offers only
@@ -144,14 +153,14 @@ impl ConfluenceClient {
         }
         let query = serde_urlencoded::to_string(&params)
             .map_err(|e| ClientError::Request(format!("failed to encode query params: {e}")))?;
-        self.get_json(&format!("{}?{query}", endpoints::page_footer_comments_path(id)))
+        self.get_json(&format!("{}?{query}", endpoints::page_footer_comments_path(id)?))
     }
 
     /// Lists a page's ancestors (top-down per the v2 spec, as returned), and returns the raw JSON response
     /// (`{"results": [{"id", "type"}]}`). Asks for 250 (v2's maximum), so a
     /// page's whole path comes in one response.
     pub fn list_page_ancestors(&self, id: &str) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&format!("{}?limit=250", endpoints::page_ancestors_path(id)))
+        self.get_json(&format!("{}?limit=250", endpoints::page_ancestors_path(id)?))
     }
 
     /// Creates a page from a pre-built request body (`spaceId`, `title`, `body`,
@@ -170,14 +179,14 @@ impl ConfluenceClient {
         id: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, ClientError> {
-        self.put_json(&endpoints::page_path(id), body)
+        self.put_json(&endpoints::page_path(id)?, body)
     }
 
     /// Fetches a content template by ID as raw JSON (v1 — no v2 equivalent).
     /// Used to resolve `page create --template-id`; the template's body is at
     /// `body.storage.value` in the response.
     pub fn get_template(&self, id: &str) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::template_path(id))
+        self.get_json(&endpoints::template_path(id)?)
     }
 
     /// Creates a content template from a pre-built request body (`name`,
@@ -272,7 +281,7 @@ impl ConfluenceClient {
     /// trashed. Confluence returns 204 No Content on success, hence `Ok(())`
     /// rather than a response value.
     pub fn delete_page(&self, id: &str, purge: bool) -> Result<(), ClientError> {
-        let path = endpoints::page_path(id);
+        let path = endpoints::page_path(id)?;
         if purge {
             self.delete(&format!("{path}?purge=true"))
         } else {
@@ -284,7 +293,7 @@ impl ConfluenceClient {
     /// trash/recovery step unlike `delete_page` — Confluence's own docs
     /// describe content template deletion as immediate and permanent).
     pub fn delete_template(&self, id: &str) -> Result<(), ClientError> {
-        self.delete(&endpoints::template_path(id))
+        self.delete(&endpoints::template_path(id)?)
     }
 
     fn delete(&self, path: &str) -> Result<(), ClientError> {

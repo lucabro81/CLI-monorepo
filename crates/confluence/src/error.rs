@@ -117,6 +117,13 @@ pub enum CliError {
     ApiError { status: u16, body: String },
 
     #[error(
+        "'{value}' can't be used as a page id or template id: it would not stay one part of the \
+        API path (empty, '.' and '..' are refused). Nothing was sent. Check the value you passed, \
+        e.g. a page id like 123456 (find ids with `confluence page search`)"
+    )]
+    InvalidPathSegment { value: String },
+
+    #[error(
         "Confluence rejected the CQL query \"{cql}\" (400): {body}. Fix the query and retry, e.g. \
         confluence page search --cql \"type=page AND space=ENG AND text~\\\"deploy\\\"\""
     )]

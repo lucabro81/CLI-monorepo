@@ -55,8 +55,8 @@ src/
                     app_config_error(), print_json(value, select), client_error_to_cli(e) (shared
                     ClientError -> CliError mapping used by every command handler
                     that calls JiraClient). Shared by all command handlers.
-  endpoints.rs    — URL/path constants for Jira REST API v3, used by client.rs.
-                    No logic. Atlassian OAuth endpoint constants live in
+  endpoints.rs    — URL/path constants for Jira REST API v3, used by client.rs;
+                    every caller value in a path through url_path_segment::encode (builders return Result, ClientError::InvalidPathSegment → CliError::InvalidPathSegment, #286). Atlassian OAuth endpoint constants live in
                     `atlassian_auth::endpoints` instead (shared with confluence).
   error.rs        — CliError (top-level, thiserror-derived). Includes IoError
                     for stdin prompts in init, and a transparent Select variant

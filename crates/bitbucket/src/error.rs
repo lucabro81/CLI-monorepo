@@ -117,6 +117,13 @@ pub enum CliError {
     ApiRequestFailed { reason: String },
 
     #[error(
+        "'{value}' can't be used as a workspace or repository slug: it would not stay one part of \
+        the API path (empty, '.' and '..' are refused). Nothing was sent. Pass the repository as \
+        <workspace>/<repo_slug>, e.g. acme/website (list them with `bitbucket repo list <workspace>`)"
+    )]
+    InvalidPathSegment { value: String },
+
+    #[error(
         "invalid repository identifier '{value}'. \
         Expected the form workspace/repo_slug, e.g. lucabrognaracode/my-repo"
     )]

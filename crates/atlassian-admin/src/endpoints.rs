@@ -24,19 +24,24 @@ pub const ORG_ADMIN_API_BASE_URL: &str = "https://api.atlassian.com/admin";
 /// Base URL for the Atlassian user management "manage" API (no `/admin` prefix).
 pub const USER_MANAGEMENT_API_BASE_URL: &str = "https://api.atlassian.com";
 
+// Every caller value goes through `url_path_segment::encode`: it stays one
+// path segment, so `../` or `?` in an id can't reach another endpoint or the
+// query string (#286).
+use url_path_segment::{encode, InvalidSegment};
+
 /// A single organization, identified by its org id. Used by `doctor` as a
 /// lightweight live check — cheaper than a full user lookup. Requires the
 /// `read:orgs:admin` scope.
-pub fn path_organization(org_id: &str) -> String {
-    format!("{ORG_ADMIN_API_BASE_URL}/v1/orgs/{org_id}")
+pub fn path_organization(org_id: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("{ORG_ADMIN_API_BASE_URL}/v1/orgs/{}", encode(org_id)?))
 }
 
 /// A managed user's profile (including email), identified by their Atlassian
 /// `account_id`. No `org_id` in the path — the organization is implied by
 /// the API key itself. Requires an unscoped ("without scopes") Organization
 /// API key — see this module's doc comment.
-pub fn path_user_manage_profile(account_id: &str) -> String {
-    format!("{USER_MANAGEMENT_API_BASE_URL}/users/{account_id}/manage/profile")
+pub fn path_user_manage_profile(account_id: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("{USER_MANAGEMENT_API_BASE_URL}/users/{}/manage/profile", encode(account_id)?))
 }
 
 /// All managed users in an organization (paginated via an opaque `cursor`
@@ -47,6 +52,10 @@ pub fn path_user_manage_profile(account_id: &str) -> String {
 /// bare path with no query string — `client.rs::list_users` appends the
 /// `cursor` param itself (properly URL-encoded, since it's an opaque,
 /// possibly base64-shaped token, same treatment as jira's `page_token`).
-pub fn path_list_users(org_id: &str) -> String {
-    format!("{ORG_ADMIN_API_BASE_URL}/v1/orgs/{org_id}/users")
+pub fn path_list_users(org_id: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/users", path_organization(org_id)?))
 }
+
+#[cfg(test)]
+#[path = "tests/endpoints_tests.rs"]
+mod tests;

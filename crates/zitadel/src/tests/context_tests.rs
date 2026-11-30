@@ -342,3 +342,17 @@ fn a_renewal_error_reaches_the_user_unchanged() {
     assert!(matches!(&err, CliError::UserLoginExpired { id, .. } if id == "alice"), "got {err:?}");
     assert_eq!(err.exit_code(), 3);
 }
+
+#[test]
+fn an_invalid_path_segment_names_the_value() {
+    // #286: a value that can't be one URL path segment is refused before any request.
+    let error = client_error_to_cli(ClientError::InvalidPathSegment(url_path_segment::InvalidSegment {
+        value: "..".to_string(),
+    }));
+    match &error {
+        CliError::InvalidPathSegment { value } => assert_eq!(value, ".."),
+        other => panic!("unexpected {other:?}"),
+    }
+    let message = error.to_string();
+    assert!(message.contains("'..'") && message.contains("user id"), "{message}");
+}
