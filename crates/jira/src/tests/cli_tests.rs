@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::error;
-use super::{AuthCommand, Cli, Command, CommentCommand, IssueCommand, ProjectCommand, UserCommand};
+use super::{AuthCommand, Cli, Command, CommentCommand, IssueCommand, LinkCommand, ProjectCommand, UserCommand};
 use clap::Parser;
 
 fn user(cli: &Cli) -> Option<&str> {
@@ -1037,5 +1037,88 @@ fn every_help_example_of_a_non_exempt_command_passes_select() {
                 "{path:?} help example runs without --select and would be refused: {example}"
             );
         }
+    }
+}
+
+#[test]
+fn parses_issue_link_add() {
+    let cli = Cli::try_parse_from(["jira", "issue", "link", "add", "KAN-1", "KAN-2", "--type", "Blocks"])
+        .expect("should parse");
+
+    match cli.command {
+        Command::Issue {
+            command: IssueCommand::Link { command: LinkCommand::Add { from, to, link_type } },
+        } => {
+            assert_eq!(from, "KAN-1");
+            assert_eq!(to, "KAN-2");
+            assert_eq!(link_type, "Blocks");
+        }
+        other => panic!("unexpected: {other:?}"),
+    }
+}
+
+#[test]
+fn rejects_issue_link_add_without_type() {
+    assert!(Cli::try_parse_from(["jira", "issue", "link", "add", "KAN-1", "KAN-2"]).is_err());
+}
+
+#[test]
+fn rejects_issue_link_add_without_target() {
+    assert!(Cli::try_parse_from(["jira", "issue", "link", "add", "KAN-1", "--type", "Blocks"]).is_err());
+}
+
+#[test]
+fn parses_issue_link_types() {
+    let cli = Cli::try_parse_from(["jira", "issue", "link", "types"]).expect("should parse");
+
+    assert!(matches!(
+        cli.command,
+        Command::Issue { command: IssueCommand::Link { command: LinkCommand::Types } }
+    ));
+}
+
+#[test]
+fn parses_issue_link_remove() {
+    let cli = Cli::try_parse_from(["jira", "issue", "link", "remove", "35660"]).expect("should parse");
+
+    match cli.command {
+        Command::Issue {
+            command: IssueCommand::Link { command: LinkCommand::Remove { id } },
+        } => assert_eq!(id, "35660"),
+        other => panic!("unexpected: {other:?}"),
+    }
+}
+
+#[test]
+fn rejects_issue_link_remove_without_id() {
+    assert!(Cli::try_parse_from(["jira", "issue", "link", "remove"]).is_err());
+}
+
+#[test]
+fn parses_issue_create_without_link_as_empty_list() {
+    let cli = Cli::try_parse_from([
+        "jira", "issue", "create", "--project", "KAN", "--type", "Task", "--summary", "s",
+    ])
+    .expect("should parse");
+
+    match cli.command {
+        Command::Issue { command: IssueCommand::Create { link, .. } } => assert!(link.is_empty()),
+        other => panic!("unexpected: {other:?}"),
+    }
+}
+
+#[test]
+fn parses_issue_create_with_repeated_link() {
+    let cli = Cli::try_parse_from([
+        "jira", "issue", "create", "--project", "KAN", "--type", "Task", "--summary", "s",
+        "--link", "Relates:KAN-1", "--link", "Blocks:KAN-2",
+    ])
+    .expect("should parse");
+
+    match cli.command {
+        Command::Issue { command: IssueCommand::Create { link, .. } } => {
+            assert_eq!(link, vec!["Relates:KAN-1".to_string(), "Blocks:KAN-2".to_string()]);
+        }
+        other => panic!("unexpected: {other:?}"),
     }
 }

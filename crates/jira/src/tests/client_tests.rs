@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::{ClientError, JiraClient};
+use super::{link_id_from_location, ClientError, JiraClient};
 use crate::auth::Credentials;
 use crate::error::CliError;
 use crate::test_support::mock_server;
@@ -134,3 +134,111 @@ fn without_a_renewer_a_401_is_returned_as_is() {
     server.join().unwrap();
     assert!(matches!(err, ClientError::Status { status: 401, .. }), "got {err:?}");
 }
+
+// --- issue links (#279) ---
+
+/// `mock_server` writes `status` right after "HTTP/1.1 ", so a header can ride along on it.
+const CREATED_WITH_LOCATION: &str =
+    "201 Created\r\nLocation: https://api.atlassian.com/ex/jira/cid/rest/api/3/issueLink/35660";
+
+fn body(request: &str) -> serde_json::Value {
+    serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+}
+
+#[test]
+fn create_issue_link_posts_the_body_and_returns_the_id_from_location() {
+    let (url, server) = mock_server(&[(CREATED_WITH_LOCATION, "")]);
+    let (client, _) = client(&url, Ok("unused"));
+    let link = serde_json::json!({"type": {"name": "Blocks"}, "inwardIssue": {"key": "A-1"}, "outwardIssue": {"key": "B-2"}});
+
+    let id = client.create_issue_link(&link).unwrap();
+
+    let requests = server.join().unwrap();
+    assert_eq!(id.as_deref(), Some("35660"));
+    assert!(requests[0].starts_with("POST /rest/api/3/issueLink "), "got {}", requests[0]);
+    assert_eq!(body(&requests[0]), link);
+}
+
+#[test]
+fn create_issue_link_without_location_returns_no_id() {
+    let (url, server) = mock_server(&[("201 Created", "")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let id = client.create_issue_link(&serde_json::json!({})).unwrap();
+
+    server.join().unwrap();
+    assert_eq!(id, None);
+}
+
+#[test]
+fn list_issue_link_types_gets_the_link_type_endpoint() {
+    let (url, server) = mock_server(&[("200 OK", r#"{"issueLinkTypes":[]}"#)]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let value = client.list_issue_link_types().unwrap();
+
+    let requests = server.join().unwrap();
+    assert_eq!(value, serde_json::json!({"issueLinkTypes": []}));
+    assert!(requests[0].starts_with("GET /rest/api/3/issueLinkType "), "got {}", requests[0]);
+}
+
+#[test]
+fn delete_issue_link_deletes_by_id() {
+    let (url, server) = mock_server(&[("204 No Content", "")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    client.delete_issue_link("35660").unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("DELETE /rest/api/3/issueLink/35660 "), "got {}", requests[0]);
+}
+
+#[test]
+fn create_issue_with_links_adds_them_under_update_issuelinks() {
+    // Verified live: outwardIssue=X on the new issue reads "NEW <outward> X".
+    let (url, server) = mock_server(&[("201 Created", r#"{"id":"1","key":"K-3","self":"s"}"#)]);
+    let (client, _) = client(&url, Ok("unused"));
+    let links = [("Relates".to_string(), "K-1".to_string()), ("Blocks".to_string(), "K-2".to_string())];
+
+    client.create_issue("K", "Task", "s", None, None, None, None, &links).unwrap();
+
+    let requests = server.join().unwrap();
+    assert_eq!(
+        body(&requests[0])["update"],
+        serde_json::json!({"issuelinks": [
+            {"add": {"type": {"name": "Relates"}, "outwardIssue": {"key": "K-1"}}},
+            {"add": {"type": {"name": "Blocks"}, "outwardIssue": {"key": "K-2"}}}
+        ]})
+    );
+}
+
+#[test]
+fn create_issue_without_links_sends_no_update() {
+    let (url, server) = mock_server(&[("201 Created", r#"{"id":"1","key":"K-3","self":"s"}"#)]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    client.create_issue("K", "Task", "s", None, None, None, None, &[]).unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(body(&requests[0]).get("update").is_none(), "got {}", requests[0]);
+}
+
+#[test]
+fn link_id_from_location_takes_the_last_path_segment() {
+    assert_eq!(
+        link_id_from_location("https://api.atlassian.com/ex/jira/abc/rest/api/3/issueLink/35660").as_deref(),
+        Some("35660")
+    );
+}
+
+#[test]
+fn link_id_from_location_ignores_a_trailing_slash() {
+    assert_eq!(link_id_from_location("https://x/rest/api/3/issueLink/35660/").as_deref(), Some("35660"));
+}
+
+#[test]
+fn link_id_from_location_rejects_a_url_without_an_id() {
+    assert_eq!(link_id_from_location("https://x/rest/api/3/issueLink/"), None);
+    assert_eq!(link_id_from_location(""), None);
+}
+

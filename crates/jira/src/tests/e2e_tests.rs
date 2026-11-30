@@ -208,7 +208,7 @@ fn e2e_issue_lifecycle() {
 
     // Create
     let created = client
-        .create_issue(&project, "Task", &summary, None, None, None, None)
+        .create_issue(&project, "Task", &summary, None, None, None, None, &[])
         .expect("create_issue should succeed");
     let key = created["key"].as_str().expect("response must contain key").to_string();
     let _guard = IssueGuard::new(&key, creds);
@@ -240,7 +240,7 @@ fn e2e_issue_create_rich_markdown() {
 | a | b |\n|---|---|\n| **1** | `2` |\n";
 
     let created = client
-        .create_issue(&project, "Task", &summary, Some(description), None, None, None)
+        .create_issue(&project, "Task", &summary, Some(description), None, None, None, &[])
         .expect("create_issue with rich Markdown should be accepted by Jira");
     let key = created["key"].as_str().expect("response must contain key").to_string();
     let _guard = IssueGuard::new(&key, creds);
@@ -273,7 +273,7 @@ fn e2e_issue_create_with_parent() {
 
     let parent_summary = e2e_summary("parent-issue");
     let parent = client
-        .create_issue(&project, "Task", &parent_summary, None, None, None, None)
+        .create_issue(&project, "Task", &parent_summary, None, None, None, None, &[])
         .expect("create_issue (parent) should succeed");
     let parent_key = parent["key"].as_str().expect("key missing").to_string();
     let _parent_guard = IssueGuard::new(&parent_key, creds.clone());
@@ -288,6 +288,7 @@ fn e2e_issue_create_with_parent() {
             None,
             None,
             Some(&parent_key),
+            &[],
         )
         .expect("create_issue (child, with parent) should succeed");
     let child_key = child["key"].as_str().expect("key missing").to_string();
@@ -305,7 +306,7 @@ fn e2e_issue_select_projection() {
     let summary = e2e_summary("select-projection");
 
     let created = client
-        .create_issue(&project, "Task", &summary, None, None, None, None)
+        .create_issue(&project, "Task", &summary, None, None, None, None, &[])
         .expect("create_issue should succeed");
     let key = created["key"].as_str().expect("key missing").to_string();
     let _guard = IssueGuard::new(&key, creds);
@@ -339,7 +340,7 @@ fn e2e_comment_lifecycle() {
 
     // Create issue
     let created = client
-        .create_issue(&project, "Task", &summary, None, None, None, None)
+        .create_issue(&project, "Task", &summary, None, None, None, None, &[])
         .expect("create_issue should succeed");
     let key = created["key"].as_str().expect("key missing").to_string();
     let _guard = IssueGuard::new(&key, creds);
@@ -391,7 +392,7 @@ fn e2e_transition() {
 
     // Create issue
     let created = client
-        .create_issue(&project, "Task", &summary, None, None, None, None)
+        .create_issue(&project, "Task", &summary, None, None, None, None, &[])
         .expect("create_issue should succeed");
     let key = created["key"].as_str().expect("key missing").to_string();
     let _guard = IssueGuard::new(&key, creds);
@@ -442,7 +443,7 @@ fn e2e_assign_lifecycle() {
 
     // Create issue, unassigned by default
     let created = client
-        .create_issue(&project, "Task", &summary, None, None, None, None)
+        .create_issue(&project, "Task", &summary, None, None, None, None, &[])
         .expect("create_issue should succeed");
     let key = created["key"].as_str().expect("key missing").to_string();
     let _guard = IssueGuard::new(&key, creds);
@@ -482,7 +483,7 @@ fn e2e_search_simple() {
     let summary = e2e_summary("search-simple");
 
     let created = client
-        .create_issue(&project, "Task", &summary, None, None, None, None)
+        .create_issue(&project, "Task", &summary, None, None, None, None, &[])
         .expect("create_issue should succeed");
     let key = created["key"].as_str().expect("key missing").to_string();
     let _guard = IssueGuard::new(&key, creds);
@@ -505,7 +506,7 @@ fn e2e_search_complex() {
     let summary = e2e_summary("search-complex");
 
     let created = client
-        .create_issue(&project, "Task", &summary, None, None, None, None)
+        .create_issue(&project, "Task", &summary, None, None, None, None, &[])
         .expect("create_issue should succeed");
     let key = created["key"].as_str().expect("key missing").to_string();
     let _guard = IssueGuard::new(&key, creds);
@@ -540,13 +541,13 @@ fn e2e_search_pagination() {
     let project = project_key();
 
     let created1 = client
-        .create_issue(&project, "Task", &e2e_summary("pagination-1"), None, None, None, None)
+        .create_issue(&project, "Task", &e2e_summary("pagination-1"), None, None, None, None, &[])
         .expect("create_issue (1) should succeed");
     let key1 = created1["key"].as_str().expect("key missing").to_string();
     let _guard1 = IssueGuard::new(&key1, creds.clone());
 
     let created2 = client
-        .create_issue(&project, "Task", &e2e_summary("pagination-2"), None, None, None, None)
+        .create_issue(&project, "Task", &e2e_summary("pagination-2"), None, None, None, None, &[])
         .expect("create_issue (2) should succeed");
     let key2 = created2["key"].as_str().expect("key missing").to_string();
     let _guard2 = IssueGuard::new(&key2, creds);

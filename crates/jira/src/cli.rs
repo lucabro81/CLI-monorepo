@@ -200,6 +200,11 @@ pub enum IssueCommand {
         #[command(subcommand)]
         command: CommentCommand,
     },
+    /// Link two issues ("KAN-1 blocks KAN-2", "relates to", ...), list the link types, remove a link
+    Link {
+        #[command(subcommand)]
+        command: LinkCommand,
+    },
     /// List the workflow transitions available for an issue in its current state, as JSON
     ///
     /// Always prints its full result regardless of --select — a bounded list of
@@ -235,7 +240,7 @@ pub enum IssueCommand {
     ///
     /// Always prints its full result regardless of --select — Jira's create
     /// response is only {id, key, self}, small and fixed-shape.
-    #[command(after_help = "Examples:\n  jira issue create --project KAN --type Task --summary \"Fix login bug\"\n  jira issue create --project KAN --type Bug --summary \"Crash on startup\" --description \"Happens on macOS 14\" --priority High\n  jira issue create --project KAN --type Task --summary \"Add caching\" --description \"## Plan\\n\\n- profile the endpoint\\n- add a cache layer\\n\\nSee \\`get_data()\\`.\"\n  jira issue create --project KAN --type Subtask --summary \"Fix typo\" --parent KAN-10")]
+    #[command(after_help = "Examples:\n  jira issue create --project KAN --type Task --summary \"Fix login bug\"\n  jira issue create --project KAN --type Bug --summary \"Crash on startup\" --description \"Happens on macOS 14\" --priority High\n  jira issue create --project KAN --type Task --summary \"Add caching\" --description \"## Plan\\n\\n- profile the endpoint\\n- add a cache layer\\n\\nSee \\`get_data()\\`.\"\n  jira issue create --project KAN --type Subtask --summary \"Fix typo\" --parent KAN-10\n  jira issue create --project KAN --type Task --summary \"Follow-up: retry logic\" --link Relates:KAN-4 --link Relates:KAN-7")]
     Create {
         /// Project key, e.g. KAN
         #[arg(long)]
@@ -263,6 +268,14 @@ pub enum IssueCommand {
         /// company-managed projects, which uses a separate custom field instead.
         #[arg(long)]
         parent: Option<String>,
+        /// Link the new issue to an existing one, as <TYPE>:<KEY>: the new issue
+        /// <outward wording> KEY (e.g. Blocks:KAN-1 = the new issue blocks KAN-1).
+        /// Repeatable with one link type only (Jira refuses mixed types on create:
+        /// add the others with `issue link add` afterwards). Type names are matched
+        /// ignoring case; list them with `jira issue link types`. Created in the
+        /// same request as the issue.
+        #[arg(long)]
+        link: Vec<String>,
     },
     /// Permanently delete an issue — requires --confirm
     ///
@@ -345,6 +358,39 @@ pub enum CommentCommand {
         /// Issue key, e.g. PROJ-123
         key: String,
         /// Comment ID to delete
+        id: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum LinkCommand {
+    /// Link two existing issues: FROM <outward wording of the type> TO
+    ///
+    /// Always prints its full result regardless of --select — a small, synthesized
+    /// confirmation object with the new link's id.
+    #[command(after_help = "Examples:\n  jira issue link add KAN-1 KAN-2 --type Blocks      # KAN-1 blocks KAN-2\n  jira issue link add KAN-3 KAN-1 --type relates     # KAN-3 relates to KAN-1\n  jira issue link add KAN-5 KAN-2 --type Duplicate   # KAN-5 duplicates KAN-2\n\nThe link reads FROM <outward> TO, with the type's outward wording (Blocks: \"blocks\"); TO shows the inward wording (\"is blocked by\").\nType names are site-specific and matched ignoring case: list them with `jira issue link types`.\nThe printed id is what `jira issue link remove` takes.")]
+    Add {
+        /// Issue key the link starts from (the one that "blocks", "duplicates", ...), e.g. KAN-1
+        from: String,
+        /// Issue key the link points to (the one that "is blocked by", ...), e.g. KAN-2
+        to: String,
+        /// Link type name, e.g. Blocks, Relates, Duplicate (case does not matter)
+        #[arg(long = "type")]
+        link_type: String,
+    },
+    /// List the issue link types this site has, with their outward and inward wording
+    ///
+    /// Always prints its full result regardless of --select — a short, site-configured
+    /// list.
+    #[command(after_help = "Example: jira issue link types\n\nEach type has a name (pass it to --type or --link), an outward wording (how FROM reads, e.g. \"blocks\")\nand an inward wording (how TO reads, e.g. \"is blocked by\").")]
+    Types,
+    /// Remove an issue link by its id
+    ///
+    /// Always prints its full result regardless of --select — a small, synthesized
+    /// confirmation object.
+    #[command(after_help = "Examples:\n  jira issue link remove 35660\n  jira issue get KAN-1 --select fields.issuelinks.id,fields.issuelinks.type.name,fields.issuelinks.inwardIssue.key,fields.issuelinks.outwardIssue.key\n\nThe id is printed by `issue link add`, or read from an issue's fields.issuelinks (second example).")]
+    Remove {
+        /// Link id, e.g. 35660
         id: String,
     },
 }
