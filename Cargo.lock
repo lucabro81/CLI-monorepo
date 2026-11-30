@@ -3185,6 +3185,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "url-path-segment"
+version = "0.1.0"
+dependencies = [
+ "percent-encoding",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "utf8_iter"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
