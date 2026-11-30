@@ -22,6 +22,14 @@ pub enum ClientError {
     Request(String),
     /// The server responded but with a non-2xx status code.
     Status { status: u16, body: String },
+    /// A caller value can't be one URL path segment (#286); nothing was sent.
+    InvalidPathSegment(url_path_segment::InvalidSegment),
+}
+
+impl From<url_path_segment::InvalidSegment> for ClientError {
+    fn from(error: url_path_segment::InvalidSegment) -> Self {
+        ClientError::InvalidPathSegment(error)
+    }
 }
 
 impl std::fmt::Display for ClientError {
@@ -31,6 +39,7 @@ impl std::fmt::Display for ClientError {
             ClientError::Status { status, body } => {
                 write!(f, "Atlassian Admin API returned status {status}: {body}")
             }
+            ClientError::InvalidPathSegment(error) => write!(f, "{error}"),
         }
     }
 }
@@ -56,7 +65,7 @@ impl AdminClient {
     /// lightweight live check that the API key and org id work together.
     /// Requires the `read:orgs:admin` scope.
     pub fn get_organization(&self) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::path_organization(&self.org_id))
+        self.get_json(&endpoints::path_organization(&self.org_id)?)
     }
 
     /// Resolves `account_id` (an Atlassian identity shared across Jira,
@@ -66,7 +75,7 @@ impl AdminClient {
     /// unscoped ("without scopes") Organization API key — see
     /// `endpoints.rs`'s doc comment.
     pub fn get_user(&self, account_id: &str) -> Result<serde_json::Value, ClientError> {
-        self.get_json(&endpoints::path_user_manage_profile(account_id))
+        self.get_json(&endpoints::path_user_manage_profile(account_id)?)
     }
 
     /// Lists managed users in the organization, as raw JSON (`{"data": [...],
@@ -76,7 +85,7 @@ impl AdminClient {
     /// page. Documented (not independently confirmed live) to require the
     /// `read:accounts:admin` scope.
     pub fn list_users(&self, cursor: Option<&str>) -> Result<serde_json::Value, ClientError> {
-        let base = endpoints::path_list_users(&self.org_id);
+        let base = endpoints::path_list_users(&self.org_id)?;
 
         let url = match cursor {
             Some(cursor) => {

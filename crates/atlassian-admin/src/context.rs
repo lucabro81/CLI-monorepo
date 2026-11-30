@@ -56,6 +56,15 @@ pub fn print_json(value: &serde_json::Value, select: cli_fields::Select<'_>) -> 
     Ok(())
 }
 
+/// Maps a client error to the error the caller sees: an id that can't be a
+/// path segment names the value (#286), anything else is `ApiRequestFailed`.
+pub fn client_error_to_cli(e: crate::client::ClientError) -> CliError {
+    match e {
+        crate::client::ClientError::InvalidPathSegment(error) => CliError::InvalidPathSegment { value: error.value },
+        other => CliError::ApiRequestFailed { reason: other.to_string() },
+    }
+}
+
 #[cfg(test)]
 #[path = "tests/context_tests.rs"]
 mod tests;
