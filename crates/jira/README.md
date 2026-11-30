@@ -20,6 +20,9 @@ CLI for Jira Cloud, designed to be driven by an LLM agent (output is JSON, error
   - [`jira issue assign <KEY>`](#jira-issue-assign-key)
   - [`jira issue comment add <KEY> --body <TEXT>`](#jira-issue-comment-add-key---body-text)
   - [`jira issue comment remove <KEY> <COMMENT_ID>`](#jira-issue-comment-remove-key-comment_id)
+  - [`jira issue link add <FROM> <TO> --type <NAME>`](#jira-issue-link-add-from-to---type-name)
+  - [`jira issue link types`](#jira-issue-link-types)
+  - [`jira issue link remove <LINK_ID>`](#jira-issue-link-remove-link_id)
   - [`jira issue search --jql <QUERY>`](#jira-issue-search---jql-query)
   - [`jira user search --query <TEXT>`](#jira-user-search---query-text)
   - [`jira project search --query <TEXT>`](#jira-project-search---query-text)
@@ -183,7 +186,7 @@ cargo run -p jira -- doctor --user jane.doe
 cargo run -p jira -- doctor --select app_config.status,credentials.status,api.status,identities
 ```
 
-The `service_user` check reports which of `BROWSE_PROJECTS`, `CREATE_ISSUES`, `EDIT_ISSUES`, `DELETE_ISSUES`, `ADD_COMMENTS`, `TRANSITION_ISSUES`, `USER_PICKER` and `ASSIGN_ISSUES` the account holds. These are **global** permission checks (no project context), so a permission can show `false` here while still being usable on specific projects — the `projects` check lists them per project.
+The `service_user` check reports which of `BROWSE_PROJECTS`, `CREATE_ISSUES`, `EDIT_ISSUES`, `DELETE_ISSUES`, `ADD_COMMENTS`, `TRANSITION_ISSUES`, `USER_PICKER`, `ASSIGN_ISSUES` and `LINK_ISSUES` the account holds. These are **global** permission checks (no project context), so a permission can show `false` here while still being usable on specific projects — the `projects` check lists them per project.
 
 ### `jira auth login`
 
@@ -228,7 +231,9 @@ On error (issue not found, not authenticated, etc.), prints a message to stderr 
 
 ### `jira issue create`
 
-Creates a new issue. Required: `--project`, `--type`, `--summary`. Optional: `--description`, `--assignee`, `--priority`.
+Creates a new issue. Required: `--project`, `--type`, `--summary`. Optional: `--description`, `--assignee`, `--priority`, `--parent`, `--link`.
+
+`--link <TYPE>:<KEY>` links the new issue to an existing one in the same request: the new issue reads with the type's outward wording (`--link Blocks:KAN-1` = the new issue blocks KAN-1). It is repeatable, but with **one link type only**: Jira refuses mixed types on create, so `--link Relates:KAN-1 --link Blocks:KAN-2` fails before anything is created — add the other links afterwards with [`issue link add`](#jira-issue-link-add-from-to---type-name). Type names are matched ignoring case; see [`issue link types`](#jira-issue-link-types). Needs the "Link Issues" project permission (`LINK_ISSUES`).
 
 `--description` accepts Markdown, converted to Jira's document format: headings (`#`…`######`), bullet/numbered lists, inline `` `code` `` and fenced ` ```code blocks``` `, `**bold**`, `_italic_`/`*italic*`, `[links](url)`, tables (`| a | b |` with a `|---|---|` header separator; the first row becomes the header), and line breaks (a blank line starts a new paragraph, a single line break becomes a hard break within one). The output is always valid Jira document format, so a few constructs are simplified: inline code inside bold or italic text keeps no bold/italic, a heading inside a list item becomes a bold paragraph, a table inside a list item becomes one `a | b` paragraph per row, and table column alignment is ignored.
 
@@ -243,6 +248,8 @@ cargo run -p jira -- issue create --project KAN --type Task --summary "Add cachi
 - add a cache layer
 
 See \`get_data()\`."
+cargo run -p jira -- issue create --project KAN --type Task --summary "Follow-up: retry logic" \
+  --link Relates:KAN-4 --link Relates:KAN-7
 ```
 
 Prints the Jira response (`id`, `key`, `self`) on success.
@@ -322,6 +329,34 @@ Deletes a comment by ID (the `id` field in the comment JSON from `comment add` o
 cargo run -p jira -- issue comment remove KAN-4 10033
 ```
 
+### `jira issue link add <FROM> <TO> --type <NAME>`
+
+Links two existing issues. The link reads **FROM <outward wording> TO**: with `--type Blocks`, FROM "blocks" TO and TO "is blocked by" FROM. Type names are site-specific (list them with `jira issue link types`) and matched ignoring case; an unknown name fails with the list of the site's types and their wording. Needs the "Link Issues" project permission (`LINK_ISSUES`, checked by `jira doctor`).
+
+```sh
+cargo run -p jira -- issue link add KAN-1 KAN-2 --type Blocks      # KAN-1 blocks KAN-2
+cargo run -p jira -- issue link add KAN-3 KAN-1 --type relates     # KAN-3 relates to KAN-1
+```
+
+Prints `{"linked": true, "id": "35660", "type": "Blocks", "from": "KAN-1", "to": "KAN-2", "description": "KAN-1 blocks KAN-2"}`. The `id` is what `issue link remove` takes (`null` in the unlikely case Jira's response carries no `Location` header).
+
+### `jira issue link types`
+
+Lists the site's issue link types as Jira returns them: `{"issueLinkTypes": [{"id", "name", "inward", "outward", "self"}, ...]}`. `name` is what `--type` and `--link` take, `outward` is how FROM reads ("blocks"), `inward` how TO reads ("is blocked by").
+
+```sh
+cargo run -p jira -- issue link types
+```
+
+### `jira issue link remove <LINK_ID>`
+
+Deletes an issue link by id: the `id` printed by `issue link add`, or an issue's `fields.issuelinks[].id`. Prints `{"deleted": true, "id": "..."}`. No `--confirm`: a removed link can be added again.
+
+```sh
+cargo run -p jira -- issue get KAN-1 --select fields.issuelinks.id,fields.issuelinks.type.name,fields.issuelinks.outwardIssue.key,fields.issuelinks.inwardIssue.key
+cargo run -p jira -- issue link remove 35660
+```
+
 ### `jira issue search --jql <QUERY>`
 
 Searches issues using JQL (Jira Query Language). The response has `issues`, `isLast`, and `nextPageToken` (when more pages exist). `--select` is required (see [`--select`](#--select-paths-global-flag)); `--fields` does not replace it.
@@ -379,7 +414,7 @@ Client-side field projection: pass a comma-separated list of dot-notation paths 
 
 **`--select` is mandatory** on commands whose output can be large: `issue get`, `issue search`, `user search`, `project search`. Without it they print nothing and exit non-zero, reporting the response's byte size and top-level field names so you can retry with an informed `--select`. To print the whole response anyway, pass `--select-all`. It is still refused above 30000 bytes, and the error reports the actual size and top-level fields.
 
-All other commands are **exempt** and always print their full (small, fixed-shape) result: `doctor`, `auth whoami`, `auth logout`, `issue create`, `issue delete`, `issue transitions`, `issue transition`, `issue assign`, `issue comment add`, `issue comment remove`. `--select` still narrows their output if passed.
+All other commands are **exempt** and always print their full (small, fixed-shape) result: `doctor`, `auth whoami`, `auth logout`, `issue create`, `issue delete`, `issue transitions`, `issue transition`, `issue assign`, `issue comment add`, `issue comment remove`, `issue link add`, `issue link types`, `issue link remove`. `--select` still narrows their output if passed.
 
 Paths are relative to the top level of the response and must match its exact structure: a path that doesn't exist is silently dropped, not an error. For example, `issue get KAN-4 --select summary` prints `{}` with exit 0, because the summary lives under `fields.summary`. Use the top-level field names from the refusal message to build the right path.
 
