@@ -2,12 +2,25 @@
 //!
 //! `markdown_to_adf_content` parses a Markdown string with `pulldown_cmark`
 //! and builds the corresponding ADF block-node array (`paragraph`, `heading`,
-//! `bulletList`/`orderedList`, `codeBlock`), with inline marks (`strong`,
-//! `em`, `code`, `link`) applied to `text` nodes and explicit `hardBreak`
-//! nodes for embedded line breaks. Returns block-level nodes ready to drop
+//! `bulletList`/`orderedList`, `codeBlock`, `table`), with inline marks
+//! (`strong`, `em`, `code`, `link`) applied to `text` nodes and explicit
+//! `hardBreak` nodes for embedded line breaks. Returns block-level nodes ready to drop
 //! into a `doc`'s `content` array or a comment body's `content` array —
 //! callers do not wrap them in an outer paragraph themselves (see
 //! `client::create_issue`, `client::add_comment`).
+//!
+//! Rules that keep the output valid ADF (Jira rejects the whole document
+//! otherwise, #278):
+//!
+//! - `code` text carries no mark but `link`: inline code inside bold or
+//!   italic text loses `strong`/`em`.
+//! - Blocks nested in a list item (lists, code blocks) stay inside its
+//!   `listItem`, tight lists included.
+//! - Tables (GFM syntax) become `table` > `tableRow` > `tableHeader` (first
+//!   row) / `tableCell`, one paragraph per cell; column alignment is dropped.
+//! - `listItem` accepts only paragraphs, lists and code blocks: a heading in
+//!   a list item becomes a bold paragraph, a table one paragraph per row with
+//!   cells separated by ` | `.
 //!
 //! This module is Markdown-only and has no concept of Jira mentions: a
 //! `{{mention:ACCOUNT_ID}}` placeholder passed through here comes out as

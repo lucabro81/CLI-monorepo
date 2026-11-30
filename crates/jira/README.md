@@ -230,7 +230,7 @@ On error (issue not found, not authenticated, etc.), prints a message to stderr 
 
 Creates a new issue. Required: `--project`, `--type`, `--summary`. Optional: `--description`, `--assignee`, `--priority`.
 
-`--description` accepts Markdown, converted to Jira's document format: headings (`#`…`######`), bullet/numbered lists, inline `` `code` `` and fenced ` ```code blocks``` `, `**bold**`, `_italic_`/`*italic*`, `[links](url)`, and line breaks (a blank line starts a new paragraph, a single line break becomes a hard break within one).
+`--description` accepts Markdown, converted to Jira's document format: headings (`#`…`######`), bullet/numbered lists, inline `` `code` `` and fenced ` ```code blocks``` `, `**bold**`, `_italic_`/`*italic*`, `[links](url)`, tables (`| a | b |` with a `|---|---|` header separator; the first row becomes the header), and line breaks (a blank line starts a new paragraph, a single line break becomes a hard break within one).
 
 ```sh
 cargo run -p jira -- issue create --project KAN --type Task --summary "Fix login bug"

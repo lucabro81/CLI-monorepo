@@ -248,7 +248,7 @@ pub enum IssueCommand {
         summary: String,
         /// Optional description (Markdown; converted to Jira document format —
         /// headings, bullet/numbered lists, inline/fenced code, bold, italic,
-        /// links, and line breaks are all supported)
+        /// links, tables, and line breaks are all supported)
         #[arg(long)]
         description: Option<String>,
         /// Optional assignee account ID (use `auth whoami` to get your own)
@@ -325,8 +325,8 @@ pub enum CommentCommand {
         /// Issue key, e.g. PROJ-123
         key: String,
         /// Comment text (Markdown; converted to Jira's document format — headings,
-        /// bullet/numbered lists, inline/fenced code, bold, italic, links, and line
-        /// breaks are all supported). Embed `{{mention:ACCOUNT_ID}}` anywhere in
+        /// bullet/numbered lists, inline/fenced code, bold, italic, links, tables,
+        /// and line breaks are all supported). Embed `{{mention:ACCOUNT_ID}}` anywhere in
         /// this text to tag a user at that exact position, in addition to or
         /// instead of --mention.
         #[arg(long)]
