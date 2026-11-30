@@ -556,3 +556,17 @@ fn heading_and_table_outside_lists_are_unchanged() {
     assert_eq!(out[0]["type"], "heading");
     assert_eq!(out[1]["type"], "table");
 }
+
+// Guards #278's table mapping: GFM pads a short row with empty cells and
+// drops cells beyond the header, so every ADF row has the header's width.
+#[test]
+fn ragged_table_rows_take_the_header_width() {
+    assert_eq!(
+        markdown_to_adf_content("| a | b |\n|---|---|\n| 1 |\n| 2 | 3 | 4 |"),
+        vec![json!({"type": "table", "content": [
+            row(vec![cell("tableHeader", text("a")), cell("tableHeader", text("b"))]),
+            row(vec![cell("tableCell", text("1")), cell("tableCell", json!([]))]),
+            row(vec![cell("tableCell", text("2")), cell("tableCell", text("3"))]),
+        ]})]
+    );
+}
