@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [3.2.1](https://github.com/lucabro81/CLI-monorepo/compare/confluence-v3.2.0...confluence-v3.2.1) - 2026-11-30
+
+### Fixed
+- *(confluence)* caller page and template ids stay one URL path segment (#286)
+
+### Other
+- url-path-segment shared library, its use in each crate and in add-cli-command (#286)
+- Merge pull request #289 from lucabro81/issue286 ([#289](https://github.com/lucabro81/CLI-monorepo/pull/289))
 ## [3.2.0](https://github.com/lucabro81/CLI-monorepo/compare/confluence-v3.1.0...confluence-v3.2.0) - 2026-10-27
 
 ### Added
