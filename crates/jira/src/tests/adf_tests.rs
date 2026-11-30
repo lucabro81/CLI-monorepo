@@ -287,3 +287,286 @@ fn heading_paragraph_and_list_together() {
         ]
     );
 }
+
+// Regression tests for #278: ADF allows the `code` mark only alone or with
+// `link`. `code` used to be stacked on every active mark, so `**`x`**`
+// produced `[strong, code]` and Jira refused the whole description with 400.
+
+#[test]
+fn inline_code_inside_bold_drops_strong() {
+    assert_eq!(
+        markdown_to_adf_content("**`scripts/deploy.ts`**"),
+        vec![json!({
+            "type": "paragraph",
+            "content": [{"type": "text", "text": "scripts/deploy.ts", "marks": [{"type": "code"}]}]
+        })]
+    );
+}
+
+#[test]
+fn inline_code_inside_italic_drops_em() {
+    assert_eq!(
+        markdown_to_adf_content("*`x`*"),
+        vec![json!({
+            "type": "paragraph",
+            "content": [{"type": "text", "text": "x", "marks": [{"type": "code"}]}]
+        })]
+    );
+}
+
+#[test]
+fn inline_code_inside_bold_italic_drops_both() {
+    assert_eq!(
+        markdown_to_adf_content("***`x`***"),
+        vec![json!({
+            "type": "paragraph",
+            "content": [{"type": "text", "text": "x", "marks": [{"type": "code"}]}]
+        })]
+    );
+}
+
+#[test]
+fn inline_code_inside_link_keeps_link() {
+    assert_eq!(
+        markdown_to_adf_content("[`c`](https://example.com)"),
+        vec![json!({
+            "type": "paragraph",
+            "content": [{"type": "text", "text": "c", "marks": [
+                {"type": "link", "attrs": {"href": "https://example.com"}},
+                {"type": "code"}
+            ]}]
+        })]
+    );
+}
+
+#[test]
+fn inline_code_inside_bold_text_drops_strong_only_on_the_code_node() {
+    assert_eq!(
+        markdown_to_adf_content("**a `b` c**"),
+        vec![json!({
+            "type": "paragraph",
+            "content": [
+                {"type": "text", "text": "a ", "marks": [{"type": "strong"}]},
+                {"type": "text", "text": "b", "marks": [{"type": "code"}]},
+                {"type": "text", "text": " c", "marks": [{"type": "strong"}]}
+            ]
+        })]
+    );
+}
+
+// Regression tests for #278: in a tight list item the item's text opens an
+// implicit paragraph frame; a block starting after it (nested list, code
+// block) used to see that paragraph on top of the stack and was emitted at
+// top level, before the outer list, instead of inside its `listItem`.
+
+fn item(content: serde_json::Value) -> serde_json::Value {
+    let mut node = json!({"type": "listItem"});
+    node["content"] = content;
+    node
+}
+
+fn para(text: &str) -> serde_json::Value {
+    json!({"type": "paragraph", "content": [{"type": "text", "text": text}]})
+}
+
+#[test]
+fn nested_bullet_list_in_tight_ordered_item_stays_inside_the_item() {
+    assert_eq!(
+        markdown_to_adf_content("1. first\n   - nested\n2. second"),
+        vec![json!({"type": "orderedList", "content": [
+            item(json!([para("first"), {"type": "bulletList", "content": [item(json!([para("nested")]))]}])),
+            item(json!([para("second")])),
+        ]})]
+    );
+}
+
+#[test]
+fn two_levels_of_nesting_in_tight_items() {
+    assert_eq!(
+        markdown_to_adf_content("- a\n  - b\n    - c"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([para("a"), {"type": "bulletList", "content": [
+                item(json!([para("b"), {"type": "bulletList", "content": [item(json!([para("c")]))]}])),
+            ]}])),
+        ]})]
+    );
+}
+
+#[test]
+fn code_block_in_tight_item_stays_inside_the_item() {
+    assert_eq!(
+        markdown_to_adf_content("- item\n  ```\n  code\n  ```\n- two"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([para("item"), {"type": "codeBlock", "content": [{"type": "text", "text": "code\n"}]}])),
+            item(json!([para("two")])),
+        ]})]
+    );
+}
+
+#[test]
+fn paragraph_after_nested_list_in_item_keeps_its_order() {
+    assert_eq!(
+        markdown_to_adf_content("- a\n  - b\n\n  after\n- c"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([para("a"), {"type": "bulletList", "content": [item(json!([para("b")]))]}, para("after")])),
+            item(json!([para("c")])),
+        ]})]
+    );
+}
+
+#[test]
+fn nested_list_in_loose_item_is_unchanged() {
+    assert_eq!(
+        markdown_to_adf_content("- a\n\n  - b\n\n- c"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([para("a"), {"type": "bulletList", "content": [item(json!([para("b")]))]}])),
+            item(json!([para("c")])),
+        ]})]
+    );
+}
+
+// Regression tests for #278: tables were not parsed at all (no
+// `ENABLE_TABLES`), so a Markdown table reached Jira as one paragraph of
+// `| a | b |` lines. They now map to ADF `table` nodes.
+
+fn cell(kind: &str, content: serde_json::Value) -> serde_json::Value {
+    let mut node = json!({"type": kind, "attrs": {}});
+    let mut paragraph = json!({"type": "paragraph"});
+    paragraph["content"] = content;
+    node["content"] = json!([paragraph]);
+    node
+}
+
+fn row(cells: Vec<serde_json::Value>) -> serde_json::Value {
+    let mut node = json!({"type": "tableRow"});
+    node["content"] = serde_json::Value::Array(cells);
+    node
+}
+
+fn text(t: &str) -> serde_json::Value {
+    json!([{"type": "text", "text": t}])
+}
+
+#[test]
+fn table_with_header_and_two_rows() {
+    assert_eq!(
+        markdown_to_adf_content("| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |"),
+        vec![json!({"type": "table", "content": [
+            row(vec![cell("tableHeader", text("a")), cell("tableHeader", text("b"))]),
+            row(vec![cell("tableCell", text("1")), cell("tableCell", text("2"))]),
+            row(vec![cell("tableCell", text("3")), cell("tableCell", text("4"))]),
+        ]})]
+    );
+}
+
+#[test]
+fn table_cell_keeps_inline_marks_and_code_rule() {
+    assert_eq!(
+        markdown_to_adf_content("| h |\n|:-:|\n| **x `y`** |"),
+        vec![json!({"type": "table", "content": [
+            row(vec![cell("tableHeader", text("h"))]),
+            row(vec![cell("tableCell", json!([
+                {"type": "text", "text": "x ", "marks": [{"type": "strong"}]},
+                {"type": "text", "text": "y", "marks": [{"type": "code"}]}
+            ]))]),
+        ]})]
+    );
+}
+
+#[test]
+fn empty_table_cell_becomes_empty_paragraph() {
+    assert_eq!(
+        markdown_to_adf_content("| a | b |\n|---|---|\n|   | 2 |"),
+        vec![json!({"type": "table", "content": [
+            row(vec![cell("tableHeader", text("a")), cell("tableHeader", text("b"))]),
+            row(vec![cell("tableCell", json!([])), cell("tableCell", text("2"))]),
+        ]})]
+    );
+}
+
+#[test]
+fn paragraph_before_and_after_table() {
+    assert_eq!(
+        markdown_to_adf_content("before\n\n| a |\n|---|\n| 1 |\n\nafter"),
+        vec![
+            para("before"),
+            json!({"type": "table", "content": [
+                row(vec![cell("tableHeader", text("a"))]),
+                row(vec![cell("tableCell", text("1"))]),
+            ]}),
+            para("after"),
+        ]
+    );
+}
+
+// Regression tests for #278: ADF's `listItem` accepts only paragraphs,
+// lists and code blocks, so a heading or a table inside a list item made
+// the document invalid. They are degraded to paragraphs inside the item.
+
+#[test]
+fn heading_in_list_item_becomes_bold_paragraph() {
+    assert_eq!(
+        markdown_to_adf_content("- # Title\n- two"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([{"type": "paragraph", "content": [
+                {"type": "text", "text": "Title", "marks": [{"type": "strong"}]}
+            ]}])),
+            item(json!([para("two")])),
+        ]})]
+    );
+}
+
+#[test]
+fn heading_in_list_item_keeps_code_without_strong() {
+    assert_eq!(
+        markdown_to_adf_content("- ## run `make`"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([{"type": "paragraph", "content": [
+                {"type": "text", "text": "run ", "marks": [{"type": "strong"}]},
+                {"type": "text", "text": "make", "marks": [{"type": "code"}]}
+            ]}])),
+        ]})]
+    );
+}
+
+#[test]
+fn table_in_list_item_becomes_one_paragraph_per_row() {
+    assert_eq!(
+        markdown_to_adf_content("- x\n\n  | a | b |\n  |---|---|\n  | **1** |  |"),
+        vec![json!({"type": "bulletList", "content": [
+            item(json!([
+                para("x"),
+                {"type": "paragraph", "content": [
+                    {"type": "text", "text": "a"},
+                    {"type": "text", "text": " | "},
+                    {"type": "text", "text": "b"}
+                ]},
+                {"type": "paragraph", "content": [
+                    {"type": "text", "text": "1", "marks": [{"type": "strong"}]},
+                    {"type": "text", "text": " | "}
+                ]}
+            ])),
+        ]})]
+    );
+}
+
+#[test]
+fn heading_and_table_outside_lists_are_unchanged() {
+    let out = markdown_to_adf_content("# T\n\n| a |\n|---|\n| 1 |");
+    assert_eq!(out[0]["type"], "heading");
+    assert_eq!(out[1]["type"], "table");
+}
+
+// Guards #278's table mapping: GFM pads a short row with empty cells and
+// drops cells beyond the header, so every ADF row has the header's width.
+#[test]
+fn ragged_table_rows_take_the_header_width() {
+    assert_eq!(
+        markdown_to_adf_content("| a | b |\n|---|---|\n| 1 |\n| 2 | 3 | 4 |"),
+        vec![json!({"type": "table", "content": [
+            row(vec![cell("tableHeader", text("a")), cell("tableHeader", text("b"))]),
+            row(vec![cell("tableCell", text("1")), cell("tableCell", json!([]))]),
+            row(vec![cell("tableCell", text("2")), cell("tableCell", text("3"))]),
+        ]})]
+    );
+}
