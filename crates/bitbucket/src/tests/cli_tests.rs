@@ -1210,6 +1210,10 @@ fn commit_commands_refuse_missing_or_malformed_arguments() {
         vec!["bitbucket", "commit", "list", "ws/my-repo", "--page", "0"],
         vec!["bitbucket", "commit", "changed-files", "ws/my-repo", "a1b2c3d", "--page", "0"],
         vec!["bitbucket", "commit", "list", "ws/my-repo", "-p", "2"],
+        // Bitbucket ignores an empty path on /commits: the whole history would
+        // pass for the history of one file.
+        vec!["bitbucket", "commit", "list", "ws/my-repo", "--path", ""],
+        vec!["bitbucket", "commit", "diff", "ws/my-repo", "a1b2c3d", "--path", ""],
     ] {
         assert!(Cli::try_parse_from(&args).is_err(), "should be refused: {args:?}");
     }

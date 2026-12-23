@@ -603,7 +603,7 @@ pub enum CommitCommand {
         #[arg(long, default_value = "HEAD")]
         revision: String,
         /// Only commits that changed this file or directory, relative to the repository root. Empty `values` means no commit did, or the path is mistyped (it is case-sensitive)
-        #[arg(long)]
+        #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
         path: Option<String>,
         /// Page number to fetch, starting at 1. Repeat the other flags unchanged. No `next` in the response means this was the last page
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
@@ -646,7 +646,7 @@ pub enum CommitCommand {
         #[arg(long)]
         context: Option<u32>,
         /// Restrict the diff to a single file path, relative to the repository root. Empty output means the commit did not change that file, or the path is mistyped
-        #[arg(long)]
+        #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
         path: Option<String>,
     },
 }
