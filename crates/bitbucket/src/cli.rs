@@ -14,7 +14,7 @@ pub struct Cli {
     /// Required on most commands: if both this and --select-all are omitted, the
     /// command fails with an error reporting the byte size of the full response and
     /// its top-level field names, so you can retry with an informed --select. A few
-    /// commands whose output is always small and fixed-shape (doctor, auth whoami, auth logout,
+    /// commands whose output is always small and fixed-shape (doctor, auth login --remote/--code, auth whoami, auth logout,
     /// repo get/create/delete, pr get/create/update/approve/unapprove/decline/merge/comment/update-comment,
     /// branch create, branch suggest-name) are exempt and print in full
     /// regardless — see that command's own --help.
@@ -39,7 +39,7 @@ pub struct Cli {
     /// identity to set up, log in, check or remove.
     /// A command that fails because this identity needs a new login (nothing
     /// stored, or the person's refresh token refused) exits with code 3; any
-    /// other error exits with 1.
+    /// other error exits with 1, or 2 for invalid arguments.
     #[arg(long, global = true, value_name = "USER_ID", value_parser = UserId::parse)]
     pub user: Option<UserId>,
 
@@ -654,7 +654,7 @@ pub enum CommitCommand {
 /// Which changes to show: one commit, or the difference between two revisions.
 #[derive(Debug, PartialEq, Eq, Args)]
 pub struct CommitSelection {
-    /// Commit hash, full or short, to see what that commit changed. A branch or tag name means its last commit only, not the whole branch: for that use --from and --to. Ranges (A..B) are refused
+    /// Commit hash, full or short, to see what that commit changed. A branch or tag name means its last commit only, not the whole branch: for that use --from <base> --to <branch> --only-changes-of-to. Ranges (A..B) are refused
     #[arg(required_unless_present_any = ["from", "to", "only_changes_of_to"], conflicts_with_all = ["from", "to"])]
     pub commit: Option<String>,
     /// Compare two revisions: the starting point, a branch, a tag or a commit hash. Needs --to

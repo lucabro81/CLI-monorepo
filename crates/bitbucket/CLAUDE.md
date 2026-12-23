@@ -256,6 +256,7 @@ scopes a command needs is documented per-command, not enforced by `doctor`.
   | Command | Exempt? | Why |
   |---|---|---|
   | `doctor` | yes | internally-generated report, fixed/small |
+  | `auth login --remote` / `--code --state` | yes | step 1: synthesized by us; step 2: prints `auth whoami` |
   | `auth whoami` | yes | identity check, fixed/small |
   | `auth logout` | yes | synthesized by us: `{"logged_out": "service"}` / `{"logged_out": "user:<id>"}` |
   | `repo get` | yes | single repository object, fixed shape |

@@ -526,7 +526,7 @@ cargo run -p bitbucket -- commit changed-files <workspace>/my-repo --from main -
 ```
 
 Pass either a commit or `--from` with `--to`, not both:
-- `<COMMIT>` — a commit hash, full or short. A branch or tag name works too but means its last commit only, not the whole branch. The commit is compared with its first parent, so a merge commit shows everything the merge brought in
+- `<COMMIT>` — a commit hash, full or short. A branch or tag name works too but means its last commit only, not the whole branch: for that use `--from <base> --to <branch> --only-changes-of-to`. The commit is compared with its first parent, so a merge commit shows everything the merge brought in
 - `--from <REVISION>` / `--to <REVISION>` — two branches, tags or commit hashes, compared as they are: what only `--to` has is added, what only `--from` has is removed
 - `--only-changes-of-to` — with `--from` and `--to`, show only what `--to` changed since it split from `--from`. Without it, commits made on `--from` in the meantime appear reversed. An empty result means `--to` has no changes of its own, e.g. it is already merged
 
@@ -579,7 +579,7 @@ All commands that return JSON support a `--select` flag for client-side field pr
 
 **`--select` is mandatory on list commands** (`repo list`, `pr list`, `pr list-comments`, `branch list`, `workspace members`, `repo source list`, `commit list`, `commit changed-files`): their responses are paginated collections that can be large. Omitting both `--select` and `--select-all` fails with an error giving the response's byte size and top-level field names, instead of printing it. `--select-all` is the explicit opt-out that prints the whole response, but a response over 30000 bytes (pretty-printed) is still refused, so narrow it with `--select` instead.
 
-Every other JSON command (`doctor`, `auth whoami`, `auth logout`, `repo get`/`create`/`delete`, `pr get`/`create`/`update`/`comment`/`update-comment`/`approve`/`unapprove`/`decline`/`merge`, `branch create`, `branch suggest-name`) returns a single object that stays small. It prints in full when `--select` is omitted, and `--select` still narrows it. The same 30000-byte cap applies. `pr diff`, `commit diff` and `repo source read` print raw text, not JSON, so `--select` has no effect on them.
+Every other JSON command (`doctor`, `auth login --remote`/`--code`, `auth whoami`, `auth logout`, `repo get`/`create`/`delete`, `pr get`/`create`/`update`/`comment`/`update-comment`/`approve`/`unapprove`/`decline`/`merge`, `branch create`, `branch suggest-name`) returns a single object that stays small. It prints in full when `--select` is omitted, and `--select` still narrows it. The same 30000-byte cap applies. `pr diff`, `commit diff` and `repo source read` print raw text, not JSON, so `--select` has no effect on them.
 
 ```sh
 # only the fields you care about from a repo
