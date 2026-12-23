@@ -6,7 +6,7 @@ use crate::auth::{Identity, UserId};
 use serde_json::json;
 use tempfile::TempDir;
 
-use super::{AppSection, check_user_app_flag, user_app_check, write_app_config};
+use super::{AppSection, INSTRUCTIONS, check_user_app_flag, user_app_check, write_app_config};
 use crate::error::CliError;
 
 fn alice() -> Identity {
@@ -250,4 +250,18 @@ fn an_empty_answer_writes_nothing() {
         err.to_string(),
         "Secret (client_secret) is empty: nothing was written. Run the same bitbucket init command again and type it, or pass it with --client-secret"
     );
+}
+
+/// Guards against pointing to Bitbucket's old menu ("Settings -> OAuth consumers"),
+/// which no longer exists: the setup steps and the missing app.json error must both
+/// name the current one.
+#[test]
+fn setup_texts_name_the_current_oauth_clients_menu() {
+    let error = CliError::AppConfigNotFound { path: "app.json".to_string() }.to_string();
+
+    assert!(
+        INSTRUCTIONS.contains("Settings -> Apps and features -> OAuth clients -> Create OAuth client."),
+        "{INSTRUCTIONS}"
+    );
+    assert!(error.contains("(workspace Settings -> Apps and features -> OAuth clients)"), "{error}");
 }

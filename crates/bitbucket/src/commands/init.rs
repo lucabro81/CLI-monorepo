@@ -37,7 +37,7 @@ use crate::error::CliError;
 const INSTRUCTIONS: &str = "\
 === bitbucket init: OAuth consumer setup ===
 
-Step 1: Go to your Bitbucket workspace -> Settings -> OAuth consumers -> Add consumer.
+Step 1: Go to your Bitbucket workspace -> Settings -> Apps and features -> OAuth clients -> Create OAuth client.
 Step 2: Give it a name (e.g. \"bitbucket-cli\").
 Step 3: Add the callback URL http://localhost:8080/callback (used only by
         `auth login --user`; the default login ignores it). Other callback

@@ -15,7 +15,7 @@ use thiserror::Error;
 pub enum CliError {
     #[error(
         "app credentials file not found at {path}. Create a Bitbucket OAuth consumer \
-        (workspace Settings -> OAuth consumers) and run: \
+        (workspace Settings -> Apps and features -> OAuth clients) and run: \
         bitbucket init --client-id <KEY> --client-secret <SECRET> (the app identity, the default) \
         and/or bitbucket init --user <USER_ID> --client-id <KEY> --client-secret <SECRET> (a person, used with --user <USER_ID>)"
     )]
