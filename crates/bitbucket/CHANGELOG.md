@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.6.0](https://github.com/lucabro81/CLI-monorepo/compare/bitbucket-v2.5.0...bitbucket-v2.6.0) - 2026-12-23
+
+### Added
+- *(bitbucket)* add commit list, commit changed-files and commit diff
+- *(bitbucket)* compare two revisions with --from and --to in commit diff and changed-files
+
+### Fixed
+- *(bitbucket)* name the commit argument and commit list in revision errors
+- *(bitbucket)* refuse an empty --path in commit list and commit diff
+- *(bitbucket)* show both forms in commit argument errors
+- *(bitbucket)* map A..B to --from and --to in the range error, ask only for arguments that work
+- *(bitbucket)* point init and the missing app.json error to the OAuth clients menu
+
+### Other
+- *(bitbucket)* document the commit commands
+- *(bitbucket)* correct the commit range and split_repository notes
+- Merge pull request #299 from lucabro81/issue297 ([#299](https://github.com/lucabro81/CLI-monorepo/pull/299))
+- *(bitbucket)* document commit --from and --to
+- *(bitbucket)* say which 404 error each commit form gives
+- *(bitbucket)* complete the exit code, --select and branch comparison help
+- Merge pull request #302 from lucabro81/issue301 ([#302](https://github.com/lucabro81/CLI-monorepo/pull/302))
+- *(bitbucket)* use the current OAuth clients menu path
+- Merge pull request #303 from lucabro81/docs/bitbucket-oauth-client-menu ([#303](https://github.com/lucabro81/CLI-monorepo/pull/303))
 ## [2.5.0](https://github.com/lucabro81/CLI-monorepo/compare/bitbucket-v2.4.1...bitbucket-v2.5.0) - 2026-12-23
 
 ### Added
