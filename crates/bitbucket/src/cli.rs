@@ -652,13 +652,10 @@ pub enum CommitCommand {
 }
 
 /// Which changes to show: one commit, or the difference between two revisions.
-// The group holds every field: one is required, and the rules on each field say
-// which can go together.
 #[derive(Debug, PartialEq, Eq, Args)]
-#[group(required = true, multiple = true)]
 pub struct CommitSelection {
     /// Commit hash, full or short, to see what that commit changed. A branch or tag name means its last commit only, not the whole branch: for that use --from and --to. Ranges (A..B) are refused
-    #[arg(conflicts_with_all = ["from", "to"])]
+    #[arg(required_unless_present_any = ["from", "to", "only_changes_of_to"], conflicts_with_all = ["from", "to"])]
     pub commit: Option<String>,
     /// Compare two revisions: the starting point, a branch, a tag or a commit hash. Needs --to
     #[arg(long, value_name = "REVISION", requires = "to", value_parser = clap::builder::NonEmptyStringValueParser::new())]

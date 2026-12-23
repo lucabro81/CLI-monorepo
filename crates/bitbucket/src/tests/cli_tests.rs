@@ -1288,6 +1288,9 @@ fn missing_commit_arguments_name_only_forms_that_work() {
              bitbucket commit {command} [OPTIONS] <REPOSITORY> --from <REVISION> --to <REVISION> [--only-changes-of-to]\n"
         );
         assert!(neither.contains(&usage), "got {neither}");
+        // --to or --only-changes-of-to alone would be refused, so neither is offered.
+        let (missing, _) = neither.split_once("Usage:").unwrap();
+        assert!(missing.contains("<COMMIT>") && !missing.contains("--"), "got {missing}");
         assert!(flag_alone.contains(&usage), "got {flag_alone}");
         let (missing, _) = flag_alone.split_once("Usage:").unwrap();
         assert!(missing.contains("--from <REVISION>") && missing.contains("--to <REVISION>"), "got {missing}");
