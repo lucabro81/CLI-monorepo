@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.5.0](https://github.com/lucabro81/CLI-monorepo/compare/bitbucket-v2.4.1...bitbucket-v2.5.0) - 2026-12-23
+
+### Added
+- *(bitbucket)* add repo source list and repo source read
+
+### Fixed
+- *(bitbucket)* make every repo source error actionable
+- *(bitbucket)* suggest commands that work when the revision or repository is wrong
+- *(bitbucket)* show further pages in the lists repo source errors suggest
+
+### Other
+- *(bitbucket)* document repo source list and repo source read
+- *(bitbucket)* align docs with repo source and existing code
+- match addendum step numbers to add-cli-command
+- Merge pull request #296 from lucabro81/issue295 ([#296](https://github.com/lucabro81/CLI-monorepo/pull/296))
 ## [2.4.1](https://github.com/lucabro81/CLI-monorepo/compare/bitbucket-v2.4.0...bitbucket-v2.4.1) - 2026-11-30
 
 ### Fixed
