@@ -112,7 +112,8 @@ fn a_slash_revision_that_is_neither_branch_nor_tag_is_reported() {
         err.to_string(),
         "no branch, tag or commit 'feature/gone' in ws/repo, or this identity cannot see the repository. \
          List the branches with: bitbucket branch list ws/repo --select values.name \
-         (or pass a commit hash as --revision)"
+         (or pass a commit hash as --revision). If that fails too, check the repository name with: \
+         bitbucket repo list ws --select values.slug"
     );
 }
 
@@ -297,7 +298,8 @@ fn a_missing_path_is_explained_because_bitbucket_s_404_is_empty() {
     let expected = "nothing found at 'nope.rs' at revision 'main' of ws/repo: the path, the revision or the \
          repository does not exist, or this identity cannot see it. Paths are case-sensitive and relative to \
          the repository root. Check the revision with: bitbucket branch list ws/repo --select values.name \
-         and the path by listing the main branch: bitbucket repo source list ws/repo --select values.path,values.type";
+         then the path with: bitbucket repo source list ws/repo --revision main --select values.path,values.type. \
+         If both fail, check the repository name with: bitbucket repo list ws --select values.slug";
 
     let (url, server) = mock_server(&[("404 Not Found", ""), ("404 Not Found", "")]);
     let read = read_source(&client(&url), "ws/repo", "nope.rs", "main").unwrap_err();
@@ -330,7 +332,8 @@ fn listing_the_root_at_an_unknown_revision_points_at_branch_list() {
         err.to_string(),
         "no branch, tag or commit 'mian' in ws/repo, or this identity cannot see the repository. \
          List the branches with: bitbucket branch list ws/repo --select values.name \
-         (or pass a commit hash as --revision)"
+         (or pass a commit hash as --revision). If that fails too, check the repository name with: \
+         bitbucket repo list ws --select values.slug"
     );
 }
 

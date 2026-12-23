@@ -193,7 +193,9 @@ pub enum CliError {
     #[error(
         "no branch, tag or commit '{revision}' in {repository}, or this identity cannot see the repository. \
         List the branches with: bitbucket branch list {repository} --select values.name \
-        (or pass a commit hash as --revision)"
+        (or pass a commit hash as --revision). If that fails too, check the repository name with: \
+        bitbucket repo list {} --select values.slug",
+        workspace_of(repository)
     )]
     RevisionNotFound { repository: String, revision: String },
 
@@ -201,9 +203,16 @@ pub enum CliError {
         "nothing found at '{path}' at revision '{revision}' of {repository}: the path, the revision or the \
         repository does not exist, or this identity cannot see it. Paths are case-sensitive and relative to \
         the repository root. Check the revision with: bitbucket branch list {repository} --select values.name \
-        and the path by listing the main branch: bitbucket repo source list {repository} --select values.path,values.type"
+        then the path with: bitbucket repo source list {repository} --revision {} --select values.path,values.type. \
+        If both fail, check the repository name with: bitbucket repo list {} --select values.slug",
+        shell_quote(revision), workspace_of(repository)
     )]
     SourcePathNotFound { repository: String, path: String, revision: String },
+}
+
+/// The workspace part of a `workspace/repo_slug` identifier.
+fn workspace_of(repository: &str) -> &str {
+    repository.split('/').next().unwrap_or(repository)
 }
 
 /// `value` as one shell word for a command suggested in an error: file and

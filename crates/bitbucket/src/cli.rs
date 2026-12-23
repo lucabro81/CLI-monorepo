@@ -184,7 +184,8 @@ pub enum AuthCommand {
     /// app.json is kept. Local only: the tokens are not revoked at Bitbucket (a
     /// person can revoke the consumer's access from their Bitbucket account).
     /// Prints JSON `{"logged_out": "service"}` or `{"logged_out": "user:<USER_ID>"}`;
-    /// fails if that identity had no stored login.
+    /// fails if that identity had no stored login. Always prints its full result
+    /// regardless of --select — a small, synthesized confirmation object.
     #[command(after_help = "Examples:\n  bitbucket auth logout --user jane.doe\n  bitbucket auth logout")]
     Logout,
 }
