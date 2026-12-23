@@ -229,7 +229,7 @@ cargo run -p bitbucket -- repo source list <workspace>/my-repo --max-depth 3 --p
 - `--path <PATH>` — directory to list, relative to the repository root (default: the root). A file is an error that points at `repo source read`
 - `--revision <REVISION>` — branch, tag or commit hash (default: `HEAD`, the main branch). Bitbucket refuses names containing `/` here, so the CLI first looks them up as a branch, then as a tag, and uses their commit hash
 - `--max-depth <N>` — levels of subdirectories to include, at least 1 (default: 1, only the directory itself). Too high a value on a big repository makes Bitbucket time out with status 555
-- `--page <PAGE>` — next page: the value of the `page` parameter in the previous response's `next` URL. It is an opaque string, not a number. Keep the other flags unchanged
+- `--page <PAGE>` — next page: the value of the `page` parameter in the previous response's `next` URL. It is an opaque string, not a number; decode any `%XX` in it. Keep the other flags unchanged
 
 Up to 100 entries per page; no `next` in the response means it was the last one. `--select` or `--select-all` is required. Requires the `repository` scope.
 
@@ -513,7 +513,7 @@ Requires the `account` scope.
 
 All commands that return JSON support a `--select` flag for client-side field projection. Pass a comma-separated list of dot-notation paths; only those paths are included in the output.
 
-**`--select` is mandatory on list commands** (`repo list`, `pr list`, `pr list-comments`, `branch list`, `workspace members`): their responses are paginated collections that can be large. Omitting both `--select` and `--select-all` fails with an error giving the response's byte size and top-level field names, instead of printing it. `--select-all` is the explicit opt-out that prints the whole response, but a response over 30000 bytes (pretty-printed) is still refused, so narrow it with `--select` instead.
+**`--select` is mandatory on list commands** (`repo list`, `pr list`, `pr list-comments`, `branch list`, `workspace members`, `repo source list`): their responses are paginated collections that can be large. Omitting both `--select` and `--select-all` fails with an error giving the response's byte size and top-level field names, instead of printing it. `--select-all` is the explicit opt-out that prints the whole response, but a response over 30000 bytes (pretty-printed) is still refused, so narrow it with `--select` instead.
 
 Every other JSON command (`doctor`, `auth whoami`, `auth logout`, `repo get`/`create`/`delete`, `pr get`/`create`/`update`/`comment`/`update-comment`/`approve`/`unapprove`/`decline`/`merge`, `branch create`, `branch suggest-name`) returns a single object that stays small. It prints in full when `--select` is omitted, and `--select` still narrows it. The same 30000-byte cap applies. `pr diff` and `repo source read` print raw text, not JSON, so `--select` has no effect on them.
 

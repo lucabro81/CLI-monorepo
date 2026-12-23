@@ -40,8 +40,7 @@ src/
                     Bitbucket REST API v2.0 methods [get_current_user, get_repository,
                     list_repositories, create_repository, delete_repository, list_source,
                     get_source_meta, get_source_file (bytes, via get_bytes), get_branch, get_tag,
-                    list_pull_requests,
-                    get_pull_request, create_pull_request, update_pull_request,
+                    create_branch, get_branching_model, list_pull_requests, get_pull_request, create_pull_request, update_pull_request,
                     create_pull_request_comment, list_pull_request_comments,
                     update_pull_request_comment, approve_pull_request, unapprove_pull_request,
                     decline_pull_request, merge_pull_request, get_pull_request_diff, list_branches,
@@ -66,7 +65,8 @@ src/
                     convention" below). tests/e2e_tests.rs holds the ignored e2e tests
                     against a real workspace (see "Testing" below).
                     tests/test_support.rs = a local HTTP server for client_tests.rs (the
-                    retry after a 401, issue #240) and doctor's revoked-token tests;
+                    retry after a 401, issue #240), doctor's revoked-token tests and repo_tests.rs
+                    (`repo source`);
                     client.rs has a test-only with_base_url() seam for it.
   main.rs         — pure dispatch: resolve --select/--select-all into a
                     cli_fields::Select and --user <USER_ID> into an Identity once, match
@@ -78,9 +78,9 @@ src/
 ## Test file convention
 
 See root `CLAUDE.md` for the general `src/tests/` convention and the
-cli_tests/commands split. In this crate, `auth.rs` and `workspace.rs` are
-the thin passthrough modules with no dedicated `tests/commands/` file —
-their coverage lives entirely in `cli_tests.rs`. `branch.rs` has a
+cli_tests/commands split. In this crate, `workspace.rs` is
+the thin passthrough module with no dedicated `tests/commands/` file —
+its coverage lives entirely in `cli_tests.rs`. `branch.rs` has a
 `tests/commands/branch_tests.rs` covering the pure `suggest-name` helpers
 (`infer_kind`, `resolve_prefix_from_branching_model`, `slugify`,
 `build_branch_name`); `list`/`create` have no logic to isolate beyond that,
@@ -274,7 +274,7 @@ scopes a command needs is documented per-command, not enforced by `doctor`.
   | `branch suggest-name` | yes | small fixed-shape object |
   | `workspace members` | **no** | paginated collection |
 - Bitbucket Cloud REST API v2.0 base: `https://api.bitbucket.org/2.0`.
-- **`/src` (`repo source`, issue #295)**, verified live: `next` carries an opaque cursor (`?page=8xhd`), so `--page` is a string here, unlike the numeric `--page` of the other lists. `HEAD` is the main branch. A branch or tag name containing `/` is refused even percent-encoded (`Commit not found`), so `resolve_revision` turns it into a commit hash through `refs/branches/{name}`, then `refs/tags/{name}`. The root directory needs a trailing slash, and a file path with a trailing slash still returns the file, hence the `?format=meta` check before listing. That metadata call answers 404 with an empty body whatever is missing (path, revision or repository), which `source_meta` reports as `CliError::SourcePathNotFound`.
+- **`/src` (`repo source`, issue #295)**, verified live: `next` carries an opaque cursor (`?page=8xhd`), so `--page` is a string here, unlike the numeric `--page` of the other lists. `HEAD` is the main branch. A branch or tag name containing `/` is refused even percent-encoded (`Commit not found`), so `resolve_revision` turns it into a commit hash through `refs/branches/{name}`, then `refs/tags/{name}`. The root directory needs a trailing slash, and a file path with a trailing slash still returns the file, hence the `?format=meta` check before listing. That metadata call answers 404 with an empty body whatever is missing (path, revision or repository), which `source_meta` reports as `CliError::SourcePathNotFound`; listing the root makes no metadata call, so its 404 becomes `CliError::RevisionNotFound`. The path is checked for `.`/`..` before the revision lookup, so a refused path sends nothing. Commands suggested in these errors go through `error::shell_quote`.
 - **Destructive commands** (e.g. `pr merge`, `pr decline`): no interactive prompts; require explicit `--confirm`, error message includes the exact retry command.
 
 ## Future: shared Atlassian library
