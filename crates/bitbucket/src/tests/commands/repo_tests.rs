@@ -111,9 +111,9 @@ fn a_slash_revision_that_is_neither_branch_nor_tag_is_reported() {
     assert_eq!(
         err.to_string(),
         "no branch, tag or commit 'feature/gone' in ws/repo, or this identity cannot see the repository. \
-         List the branches with: bitbucket branch list ws/repo --select values.name \
+         List the branches with: bitbucket branch list ws/repo --select values.name,next \
          (or pass a commit hash as --revision). If that fails too, check the repository name with: \
-         bitbucket repo list ws --select values.slug"
+         bitbucket repo list ws --select values.slug,next"
     );
 }
 
@@ -297,9 +297,9 @@ fn a_missing_path_is_explained_because_bitbucket_s_404_is_empty() {
     // "Bitbucket returned status 404: ".
     let expected = "nothing found at 'nope.rs' at revision 'main' of ws/repo: the path, the revision or the \
          repository does not exist, or this identity cannot see it. Paths are case-sensitive and relative to \
-         the repository root. Check the revision with: bitbucket branch list ws/repo --select values.name \
+         the repository root. Check the revision with: bitbucket branch list ws/repo --select values.name,next \
          then the path with: bitbucket repo source list ws/repo --revision main --select values.path,values.type. \
-         If both fail, check the repository name with: bitbucket repo list ws --select values.slug";
+         If both fail, check the repository name with: bitbucket repo list ws --select values.slug,next";
 
     let (url, server) = mock_server(&[("404 Not Found", ""), ("404 Not Found", "")]);
     let read = read_source(&client(&url), "ws/repo", "nope.rs", "main").unwrap_err();
@@ -331,9 +331,9 @@ fn listing_the_root_at_an_unknown_revision_points_at_branch_list() {
     assert_eq!(
         err.to_string(),
         "no branch, tag or commit 'mian' in ws/repo, or this identity cannot see the repository. \
-         List the branches with: bitbucket branch list ws/repo --select values.name \
+         List the branches with: bitbucket branch list ws/repo --select values.name,next \
          (or pass a commit hash as --revision). If that fails too, check the repository name with: \
-         bitbucket repo list ws --select values.slug"
+         bitbucket repo list ws --select values.slug,next"
     );
 }
 
