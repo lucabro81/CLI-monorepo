@@ -214,7 +214,9 @@ pub enum CliError {
 
     #[error(
         "'{value}' is a range of commits, which Bitbucket reads in the opposite order to git. Nothing was \
-        sent. Pass a single commit hash, or compare two revisions with: --from <older> --to <newer>. \
+        sent. Each argument takes one revision: pass a single commit hash to see what that commit changed, or \
+        compare two revisions with --from <REVISION> --to <REVISION>, plus --only-changes-of-to for what git \
+        writes as A...B (only what --to changed since it split from --from). \
         For what a pull request changes use: bitbucket pr diff {repository} <pull request id>"
     )]
     CommitRangeNotSupported { repository: String, value: String },

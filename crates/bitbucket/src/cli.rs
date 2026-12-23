@@ -617,7 +617,7 @@ pub enum CommitCommand {
     /// for an added file, `new` for a removed one). A single commit is compared
     /// with its first parent: for a merge commit that is everything the merge
     /// brought in. For the changes themselves use `commit diff`.
-    #[command(after_help = "Examples:\n  bitbucket commit changed-files <workspace>/my-repo a1b2c3d --select values.status,values.old.path,values.new.path,next\n  bitbucket commit changed-files <workspace>/my-repo --from v1.0 --to main --select values.status,values.new.path,values.lines_added,values.lines_removed,next\n  bitbucket commit changed-files <workspace>/my-repo --from main --to feature/x --only-changes-of-to --select values.status,values.new.path,next")]
+    #[command(override_usage = "bitbucket commit changed-files [OPTIONS] <REPOSITORY> <COMMIT>\n       bitbucket commit changed-files [OPTIONS] <REPOSITORY> --from <REVISION> --to <REVISION> [--only-changes-of-to]", after_help = "Examples:\n  bitbucket commit changed-files <workspace>/my-repo a1b2c3d --select values.status,values.old.path,values.new.path,next\n  bitbucket commit changed-files <workspace>/my-repo --from v1.0 --to main --select values.status,values.new.path,values.lines_added,values.lines_removed,next\n  bitbucket commit changed-files <workspace>/my-repo --from main --to feature/x --only-changes-of-to --select values.status,values.new.path,next")]
     ChangedFiles {
         /// Full repository identifier in the form `workspace/repo_slug`
         repository: String,
@@ -635,7 +635,7 @@ pub enum CommitCommand {
     /// commit that is everything the merge brought in. The diff is printed
     /// whole: if it may be large, check it first with `commit changed-files`
     /// and pass `--path`. For a pull request use `pr diff`.
-    #[command(after_help = "Examples:\n  bitbucket commit diff <workspace>/my-repo a1b2c3d\n  bitbucket commit diff <workspace>/my-repo a1b2c3d --path src/main.rs --context 10\n  bitbucket commit diff <workspace>/my-repo --from v1.0 --to main\n  bitbucket commit diff <workspace>/my-repo --from main --to feature/x --only-changes-of-to")]
+    #[command(override_usage = "bitbucket commit diff [OPTIONS] <REPOSITORY> <COMMIT>\n       bitbucket commit diff [OPTIONS] <REPOSITORY> --from <REVISION> --to <REVISION> [--only-changes-of-to]", after_help = "Examples:\n  bitbucket commit diff <workspace>/my-repo a1b2c3d\n  bitbucket commit diff <workspace>/my-repo a1b2c3d --path src/main.rs --context 10\n  bitbucket commit diff <workspace>/my-repo --from v1.0 --to main\n  bitbucket commit diff <workspace>/my-repo --from main --to feature/x --only-changes-of-to")]
     Diff {
         /// Full repository identifier in the form `workspace/repo_slug`
         repository: String,
@@ -652,10 +652,13 @@ pub enum CommitCommand {
 }
 
 /// Which changes to show: one commit, or the difference between two revisions.
+// The group holds every field: one is required, and the rules on each field say
+// which can go together.
 #[derive(Debug, PartialEq, Eq, Args)]
+#[group(required = true, multiple = true)]
 pub struct CommitSelection {
     /// Commit hash, full or short, to see what that commit changed. A branch or tag name means its last commit only, not the whole branch: for that use --from and --to. Ranges (A..B) are refused
-    #[arg(required_unless_present_any = ["from", "to"], conflicts_with_all = ["from", "to"])]
+    #[arg(conflicts_with_all = ["from", "to"])]
     pub commit: Option<String>,
     /// Compare two revisions: the starting point, a branch, a tag or a commit hash. Needs --to
     #[arg(long, value_name = "REVISION", requires = "to", value_parser = clap::builder::NonEmptyStringValueParser::new())]

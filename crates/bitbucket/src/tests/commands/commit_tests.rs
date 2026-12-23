@@ -103,7 +103,9 @@ fn the_range_error_says_what_to_run_instead() {
     assert_eq!(
         err.to_string(),
         "'main..dev' is a range of commits, which Bitbucket reads in the opposite order to git. Nothing was \
-         sent. Pass a single commit hash, or compare two revisions with: --from <older> --to <newer>. \
+         sent. Each argument takes one revision: pass a single commit hash to see what that commit changed, or \
+         compare two revisions with --from <REVISION> --to <REVISION>, plus --only-changes-of-to for what git \
+         writes as A...B (only what --to changed since it split from --from). \
          For what a pull request changes use: bitbucket pr diff ws/repo <pull request id>"
     );
 }
@@ -244,4 +246,21 @@ fn ranges_inside_from_or_to_are_refused_before_any_request() {
     }
 
     assert!(server.join().unwrap().is_empty(), "no request may reach the server");
+}
+
+#[test]
+fn other_statuses_on_a_comparison_are_reported_as_they_are() {
+    let (url, server) = mock_server(&[("403 Forbidden", "no scope"), ("500 Internal Server Error", "boom")]);
+    let client = client(&url);
+    let between = Changes::Between { from: "main", to: "dev", only_changes_of_to: false };
+
+    let errors = [
+        changed_files(&client, "ws/repo", between, None).unwrap_err(),
+        commit_diff(&client, "ws/repo", between, None, None).unwrap_err(),
+    ];
+
+    server.join().unwrap();
+    for (err, status) in errors.iter().zip(["403", "500"]) {
+        assert!(matches!(err, CliError::ApiRequestFailed { reason } if reason.contains(status)), "got {err:?}");
+    }
 }

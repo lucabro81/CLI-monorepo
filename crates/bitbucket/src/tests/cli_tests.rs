@@ -1251,22 +1251,46 @@ fn parses_a_comparison_on_both_commands() {
 
 #[test]
 fn an_incomplete_or_ambiguous_comparison_is_refused() {
+    use clap::error::ErrorKind::{ArgumentConflict, InvalidValue, MissingRequiredArgument};
+
     for command in ["diff", "changed-files"] {
-        for args in [
-            vec!["--from", "main"],
-            vec!["--to", "dev"],
-            vec!["a1b2c3d", "--from", "main", "--to", "dev"],
-            vec!["a1b2c3d", "--from", "main"],
-            vec!["a1b2c3d", "--to", "dev"],
-            vec!["--only-changes-of-to"],
-            vec!["a1b2c3d", "--only-changes-of-to"],
-            vec!["--from", "main", "--only-changes-of-to"],
-            vec!["--to", "dev", "--only-changes-of-to"],
-            vec!["--from", "", "--to", "dev"],
-            vec!["--from", "main", "--to", ""],
+        for (args, kind) in [
+            (vec!["--from", "main"], MissingRequiredArgument),
+            (vec!["--to", "dev"], MissingRequiredArgument),
+            (vec!["--from", "main", "--only-changes-of-to"], MissingRequiredArgument),
+            (vec!["--to", "dev", "--only-changes-of-to"], MissingRequiredArgument),
+            (vec!["a1b2c3d", "--from", "main", "--to", "dev"], ArgumentConflict),
+            (vec!["a1b2c3d", "--from", "main"], ArgumentConflict),
+            (vec!["a1b2c3d", "--to", "dev"], ArgumentConflict),
+            (vec!["a1b2c3d", "--only-changes-of-to"], ArgumentConflict),
+            (vec!["--from", "", "--to", "dev"], InvalidValue),
+            (vec!["--from", "main", "--to", ""], InvalidValue),
         ] {
             let all = [vec!["bitbucket", "commit", command, "ws/my-repo"], args].concat();
-            assert!(Cli::try_parse_from(&all).is_err(), "should be refused: {all:?}");
+            assert_eq!(Cli::try_parse_from(&all).unwrap_err().kind(), kind, "for {all:?}");
         }
+    }
+}
+
+#[test]
+fn missing_commit_arguments_name_only_forms_that_work() {
+    // Regression guard: without arguments the error named only <COMMIT>, and
+    // --only-changes-of-to alone asked for <COMMIT> too, which it conflicts with.
+    for command in ["diff", "changed-files"] {
+        let neither = Cli::try_parse_from(["bitbucket", "commit", command, "ws/my-repo"]).unwrap_err().to_string();
+        let flag_alone = Cli::try_parse_from(["bitbucket", "commit", command, "ws/my-repo", "--only-changes-of-to"])
+            .unwrap_err()
+            .to_string();
+
+        // Both forms, with the repository first: clap's own usage line put it last.
+        let usage = format!(
+            "Usage: bitbucket commit {command} [OPTIONS] <REPOSITORY> <COMMIT>\n       \
+             bitbucket commit {command} [OPTIONS] <REPOSITORY> --from <REVISION> --to <REVISION> [--only-changes-of-to]\n"
+        );
+        assert!(neither.contains(&usage), "got {neither}");
+        assert!(flag_alone.contains(&usage), "got {flag_alone}");
+        let (missing, _) = flag_alone.split_once("Usage:").unwrap();
+        assert!(missing.contains("--from <REVISION>") && missing.contains("--to <REVISION>"), "got {missing}");
+        assert!(!missing.contains("COMMIT"), "got {missing}");
     }
 }
