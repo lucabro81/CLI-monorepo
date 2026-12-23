@@ -149,6 +149,33 @@ pub fn path_source_listing(
     Ok(with_query(format!("{}/", path_source(workspace, repo_slug, revision, path)?), &params))
 }
 
+/// The history of `revision` (a hash, branch or tag; `/` is encoded, which
+/// Bitbucket accepts here, unlike in `/src`), optionally only the commits that
+/// changed `path`, and paginated.
+pub fn path_commits(workspace: &str, repo_slug: &str, revision: &str, path: Option<&str>, page: Option<u32>) -> Result<String, InvalidSegment> {
+    let mut params = Vec::new();
+    if let Some(path) = path {
+        params.push(format!("path={}", encode_query_value(path)));
+    }
+    if let Some(page) = page {
+        params.push(format!("page={page}"));
+    }
+    Ok(with_query(format!("{}/commits/{}", repository_base(workspace, repo_slug)?, encode(revision)?), &params))
+}
+
+/// The files `commit` changed compared with its first parent, optionally paginated.
+pub fn path_commit_diffstat(workspace: &str, repo_slug: &str, commit: &str, page: Option<u32>) -> Result<String, InvalidSegment> {
+    let base = format!("{}/diffstat/{}", repository_base(workspace, repo_slug)?, encode(commit)?);
+    Ok(with_query(base, &page.map(|page| format!("page={page}")).into_iter().collect::<Vec<_>>()))
+}
+
+/// The raw unified diff of `commit` against its first parent, optionally with a
+/// number of context lines and/or restricted to a single file path.
+pub fn path_commit_diff(workspace: &str, repo_slug: &str, commit: &str, context: Option<u32>, path: Option<&str>) -> Result<String, InvalidSegment> {
+    let base = format!("{}/diff/{}", repository_base(workspace, repo_slug)?, encode(commit)?);
+    Ok(with_query(base, &diff_params(context, path)))
+}
+
 /// The effective branching model configured for a repository.
 pub fn path_branching_model(workspace: &str, repo_slug: &str) -> Result<String, InvalidSegment> {
     Ok(format!("{}/branching-model", repository_base(workspace, repo_slug)?))
@@ -157,6 +184,10 @@ pub fn path_branching_model(workspace: &str, repo_slug: &str) -> Result<String, 
 /// The raw unified diff for a pull request, optionally with extra context lines
 /// around each change and/or restricted to a single file path.
 pub fn path_pull_request_diff(workspace: &str, repo_slug: &str, id: u64, context: Option<u32>, path: Option<&str>) -> Result<String, InvalidSegment> {
+    Ok(with_query(format!("{}/diff", path_pull_request(workspace, repo_slug, id)?), &diff_params(context, path)))
+}
+
+fn diff_params(context: Option<u32>, path: Option<&str>) -> Vec<String> {
     let mut params = Vec::new();
     if let Some(context) = context {
         params.push(format!("context={context}"));
@@ -164,7 +195,7 @@ pub fn path_pull_request_diff(workspace: &str, repo_slug: &str, id: u64, context
     if let Some(path) = path {
         params.push(format!("path={}", encode_query_value(path)));
     }
-    Ok(with_query(format!("{}/diff", path_pull_request(workspace, repo_slug, id)?), &params))
+    params
 }
 
 /// Pull requests for a repository, optionally filtered by `state`

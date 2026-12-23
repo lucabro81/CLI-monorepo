@@ -154,6 +154,22 @@ impl BitbucketClient {
         self.get_bytes(&endpoints::path_source(workspace, repo_slug, revision, path)?)
     }
 
+    /// Returns one page of the history of `revision`, newest first, as raw JSON;
+    /// with `path`, only the commits that changed that file or directory.
+    pub fn list_commits(&self, workspace: &str, repo_slug: &str, revision: &str, path: Option<&str>, page: Option<u32>) -> Result<serde_json::Value, ClientError> {
+        self.get_json(&endpoints::path_commits(workspace, repo_slug, revision, path, page)?)
+    }
+
+    /// Returns one page of the files `commit` changed, as raw JSON.
+    pub fn list_commit_changed_files(&self, workspace: &str, repo_slug: &str, commit: &str, page: Option<u32>) -> Result<serde_json::Value, ClientError> {
+        self.get_json(&endpoints::path_commit_diffstat(workspace, repo_slug, commit, page)?)
+    }
+
+    /// Returns the raw unified diff of `commit` against its first parent, as plain text.
+    pub fn get_commit_diff(&self, workspace: &str, repo_slug: &str, commit: &str, context: Option<u32>, path: Option<&str>) -> Result<String, ClientError> {
+        self.get_text(&endpoints::path_commit_diff(workspace, repo_slug, commit, context, path)?)
+    }
+
     /// Returns the effective branching model for `workspace`/`repo_slug`
     /// (configured branch kinds, their prefixes, and enabled state), as raw JSON.
     pub fn get_branching_model(&self, workspace: &str, repo_slug: &str) -> Result<serde_json::Value, ClientError> {

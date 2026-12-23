@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::{AuthCommand, BranchCommand, Cli, Command, PrCommand, RepoCommand, SourceCommand, WorkspaceCommand};
+use super::{AuthCommand, BranchCommand, Cli, Command, CommitCommand, PrCommand, RepoCommand, SourceCommand, WorkspaceCommand};
 use clap::Parser;
 
 fn user(cli: &Cli) -> Option<&str> {
@@ -1116,4 +1116,101 @@ fn repo_source_read_requires_a_path() {
 fn repo_source_rejects_short_flags_and_unknown_subcommands() {
     assert!(Cli::try_parse_from(["bitbucket", "repo", "source", "list", "ws/r", "-p", "src"]).is_err());
     assert!(Cli::try_parse_from(["bitbucket", "repo", "source", "get", "ws/r", "a.rs"]).is_err());
+}
+
+// --- commit (#297) ---
+
+#[test]
+fn parses_commit_list_with_no_optional_flags() {
+    let cli = Cli::try_parse_from(["bitbucket", "commit", "list", "ws/my-repo"]).expect("should parse");
+
+    match cli.command {
+        Command::Commit { command: CommitCommand::List { repository, revision, path, page } } => {
+            assert_eq!(repository, "ws/my-repo");
+            assert_eq!(revision, "HEAD");
+            assert_eq!(path, None);
+            assert_eq!(page, None);
+        }
+        other => panic!("expected Commit List, got {other:?}"),
+    }
+}
+
+#[test]
+fn parses_commit_list_with_all_flags() {
+    let cli = Cli::try_parse_from([
+        "bitbucket", "commit", "list", "ws/my-repo", "--revision", "feature/x", "--path", "src/main.rs", "--page", "2",
+    ])
+    .expect("should parse");
+
+    match cli.command {
+        Command::Commit { command: CommitCommand::List { repository, revision, path, page } } => {
+            assert_eq!(repository, "ws/my-repo");
+            assert_eq!(revision, "feature/x");
+            assert_eq!(path, Some("src/main.rs".to_string()));
+            assert_eq!(page, Some(2));
+        }
+        other => panic!("expected Commit List, got {other:?}"),
+    }
+}
+
+#[test]
+fn parses_commit_changed_files() {
+    let cli = Cli::try_parse_from(["bitbucket", "commit", "changed-files", "ws/my-repo", "a1b2c3d", "--page", "3"])
+        .expect("should parse");
+
+    match cli.command {
+        Command::Commit { command: CommitCommand::ChangedFiles { repository, commit, page } } => {
+            assert_eq!(repository, "ws/my-repo");
+            assert_eq!(commit, "a1b2c3d");
+            assert_eq!(page, Some(3));
+        }
+        other => panic!("expected Commit ChangedFiles, got {other:?}"),
+    }
+}
+
+#[test]
+fn parses_commit_diff_with_no_optional_flags() {
+    let cli = Cli::try_parse_from(["bitbucket", "commit", "diff", "ws/my-repo", "a1b2c3d"]).expect("should parse");
+
+    match cli.command {
+        Command::Commit { command: CommitCommand::Diff { repository, commit, context, path } } => {
+            assert_eq!(repository, "ws/my-repo");
+            assert_eq!(commit, "a1b2c3d");
+            assert_eq!(context, None);
+            assert_eq!(path, None);
+        }
+        other => panic!("expected Commit Diff, got {other:?}"),
+    }
+}
+
+#[test]
+fn parses_commit_diff_with_all_flags() {
+    let cli = Cli::try_parse_from([
+        "bitbucket", "commit", "diff", "ws/my-repo", "a1b2c3d", "--context", "0", "--path", "src/main.rs",
+    ])
+    .expect("should parse");
+
+    match cli.command {
+        Command::Commit { command: CommitCommand::Diff { context, path, .. } } => {
+            assert_eq!(context, Some(0));
+            assert_eq!(path, Some("src/main.rs".to_string()));
+        }
+        other => panic!("expected Commit Diff, got {other:?}"),
+    }
+}
+
+#[test]
+fn commit_commands_refuse_missing_or_malformed_arguments() {
+    for args in [
+        vec!["bitbucket", "commit", "list"],
+        vec!["bitbucket", "commit", "changed-files", "ws/my-repo"],
+        vec!["bitbucket", "commit", "diff", "ws/my-repo"],
+        // Unlike `repo source list`, the page is a number here, starting at 1.
+        vec!["bitbucket", "commit", "list", "ws/my-repo", "--page", "8xhd"],
+        vec!["bitbucket", "commit", "list", "ws/my-repo", "--page", "0"],
+        vec!["bitbucket", "commit", "changed-files", "ws/my-repo", "a1b2c3d", "--page", "0"],
+        vec!["bitbucket", "commit", "list", "ws/my-repo", "-p", "2"],
+    ] {
+        assert!(Cli::try_parse_from(&args).is_err(), "should be refused: {args:?}");
+    }
 }

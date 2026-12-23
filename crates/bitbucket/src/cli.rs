@@ -108,6 +108,11 @@ pub enum Command {
         #[command(subcommand)]
         command: BranchCommand,
     },
+    /// Inspect commits: history, changed files, diffs
+    Commit {
+        #[command(subcommand)]
+        command: CommitCommand,
+    },
     /// Inspect workspaces
     Workspace {
         #[command(subcommand)]
@@ -579,6 +584,70 @@ pub enum BranchCommand {
         /// Explicit prefix override — skips both inference and any lookup
         #[arg(long)]
         prefix: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CommitCommand {
+    /// List the commits of a branch, tag or commit, newest first, as JSON
+    ///
+    /// Like `git log`: prints `values`, one entry per commit, 30 per page. Each
+    /// entry is large (about 3 KB), so select the fields you need. To see what
+    /// one commit changed use `commit changed-files` or `commit diff`; to read
+    /// files as they were at a commit use `repo source read --revision <hash>`.
+    #[command(after_help = "Examples:\n  bitbucket commit list <workspace>/my-repo --select values.hash,values.date,values.author.raw,values.summary.raw,next\n  bitbucket commit list <workspace>/my-repo --revision feature/x --path src/main.rs --select values.hash,values.summary.raw,next\n  bitbucket commit list <workspace>/my-repo --page 2 --select values.hash,values.summary.raw,next")]
+    List {
+        /// Full repository identifier in the form `workspace/repo_slug`
+        repository: String,
+        /// Where the history starts: a branch, a tag or a commit hash (HEAD = the main branch)
+        #[arg(long, default_value = "HEAD")]
+        revision: String,
+        /// Only commits that changed this file or directory, relative to the repository root. Empty `values` means no commit did, or the path is mistyped (it is case-sensitive)
+        #[arg(long)]
+        path: Option<String>,
+        /// Page number to fetch, starting at 1. Repeat the other flags unchanged. No `next` in the response means this was the last page
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        page: Option<u32>,
+    },
+    /// List the files one commit changed, with lines added and removed, as JSON
+    ///
+    /// Prints `values`, one entry per file: `status` (added, modified, removed
+    /// or renamed, among others), `lines_added`, `lines_removed`, `old.path`
+    /// and `new.path` (`old` is null for an added file, `new` for a removed
+    /// one). The commit is compared with its first parent: for a merge commit
+    /// that is everything the merge brought in. For the changes themselves use
+    /// `commit diff`.
+    #[command(after_help = "Examples:\n  bitbucket commit changed-files <workspace>/my-repo a1b2c3d --select values.status,values.old.path,values.new.path,next\n  bitbucket commit changed-files <workspace>/my-repo a1b2c3d --page 2 --select values.new.path,values.lines_added,values.lines_removed,next")]
+    ChangedFiles {
+        /// Full repository identifier in the form `workspace/repo_slug`
+        repository: String,
+        /// Commit hash, full or short. A branch or tag name means its last commit only, not the whole branch; ranges (A..B) are refused
+        commit: String,
+        /// Page number to fetch, starting at 1 (up to 500 files per page). No `next` in the response means this was the last page
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        page: Option<u32>,
+    },
+    /// Print the raw unified diff of one commit
+    ///
+    /// Prints the diff as plain text (unified diff format), not JSON — `--select`
+    /// has no effect on this command. The commit is compared with its first
+    /// parent: for a merge commit that is everything the merge brought in. The
+    /// diff is printed whole: if the commit may be large, check it first with
+    /// `commit changed-files` and pass `--path`. For a whole pull request use
+    /// `pr diff`.
+    #[command(after_help = "Examples:\n  bitbucket commit diff <workspace>/my-repo a1b2c3d\n  bitbucket commit diff <workspace>/my-repo a1b2c3d --path src/main.rs\n  bitbucket commit diff <workspace>/my-repo a1b2c3d --context 10")]
+    Diff {
+        /// Full repository identifier in the form `workspace/repo_slug`
+        repository: String,
+        /// Commit hash, full or short. A branch or tag name means its last commit only, not the whole branch; ranges (A..B) are refused
+        commit: String,
+        /// Number of unchanged context lines to show around each change.
+        /// If omitted, Bitbucket uses its default.
+        #[arg(long)]
+        context: Option<u32>,
+        /// Restrict the diff to a single file path, relative to the repository root. Empty output means the commit did not change that file, or the path is mistyped
+        #[arg(long)]
+        path: Option<String>,
     },
 }
 

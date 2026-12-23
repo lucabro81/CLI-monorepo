@@ -193,7 +193,7 @@ pub enum CliError {
     #[error(
         "no branch, tag or commit '{revision}' in {repository}, or this identity cannot see the repository. \
         List the branches with: bitbucket branch list {repository} --select values.name,next \
-        (or pass a commit hash as --revision). If that fails too, check the repository name with: \
+        (or pass a commit hash instead). If that fails too, check the repository name with: \
         bitbucket repo list {} --select values.slug,next",
         workspace_of(repository)
     )]
@@ -208,6 +208,14 @@ pub enum CliError {
         shell_quote(revision), workspace_of(repository)
     )]
     SourcePathNotFound { repository: String, path: String, revision: String },
+
+    #[error(
+        "'{value}' is a range of commits: this command shows what one commit changed. Nothing was sent. \
+        Pass a single commit hash, found with: bitbucket commit list {repository} --revision <branch> \
+        --select values.hash,values.summary.raw,next. For everything a pull request changes use: \
+        bitbucket pr diff {repository} <pull request id>"
+    )]
+    CommitRangeNotSupported { repository: String, value: String },
 }
 
 /// The workspace part of a `workspace/repo_slug` identifier.
