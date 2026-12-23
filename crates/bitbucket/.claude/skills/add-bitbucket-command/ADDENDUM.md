@@ -7,16 +7,16 @@ repeat that here, only what's missing for the skill's process).
 
 Section headings below match `SKILL.md`'s step numbers — only steps where
 this crate deviates from or adds to the generic skill are covered here.
-Steps not listed (3-5, 7-9) follow `SKILL.md` as-is.
+Steps not listed (1, 4-6, 8-11) follow `SKILL.md` as-is.
 
-## Step 1 — Scope
+## Step 2 — Scope
 
 - A new OAuth scope requires editing the workspace OAuth consumer (Settings →
   OAuth consumers → edit) — a one-time human step. Per issue #76, do **not**
   add a new key to `doctor`'s permissions check for this; it reports
   `granted_scopes` as-is.
 
-## Step 2 — API research
+## Step 3 — API research
 
 Docs: `https://developer.atlassian.com/cloud/bitbucket/rest/`
 (use WebFetch/WebSearch).
@@ -27,7 +27,7 @@ Workspace `lucabrognaracode`, repos `lucabrognaracode/repo-test` and
 `lucabrognaracode/cli-test-repo`. Ask the user if a different
 workspace/repo slug is needed.
 
-## Step 6 — e2e tests
+## Step 7 — e2e tests
 
 `crates/bitbucket/src/tests/e2e_tests.rs`, wired into `main.rs` behind
 `#[cfg(test)]`, each test `#[ignore = "e2e: requires credentials, git, and a writable Bitbucket workspace"]`:
@@ -53,5 +53,5 @@ workspace/repo slug is needed.
   ```
 - **Extending**: extend `e2e_pr_lifecycle` if the new command fits the pr
   lifecycle, or add a new `#[ignore]` test following the `RepoGuard` pattern
-  otherwise. Step 5's manual live verification remains the primary check for
+  otherwise. Step 6's manual live verification remains the primary check for
   commands outside this lifecycle.

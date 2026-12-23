@@ -117,9 +117,10 @@ pub enum CliError {
     ApiRequestFailed { reason: String },
 
     #[error(
-        "'{value}' can't be used as a workspace or repository slug: it would not stay one part of \
-        the API path (empty, '.' and '..' are refused). Nothing was sent. Pass the repository as \
-        <workspace>/<repo_slug>, e.g. acme/website (list them with `bitbucket repo list <workspace>`)"
+        "'{value}' can't be used in a workspace slug, a repository slug, a --revision or a file path: \
+        it would not stay one part of the API path (empty, '.' and '..' are refused). Nothing was \
+        sent. Pass the repository as <workspace>/<repo_slug>, e.g. acme/website (list them with \
+        `bitbucket repo list <workspace>`), and file paths relative to the repository root, e.g. src/main.rs"
     )]
     InvalidPathSegment { value: String },
 
@@ -167,6 +168,62 @@ pub enum CliError {
         Pass --confirm to execute: bitbucket repo delete {repository} --confirm"
     )]
     RepoDeleteNotConfirmed { repository: String },
+
+    #[error(
+        "'{path}' at revision '{revision}' of {repository} is a file, not a directory. \
+        Read it with: bitbucket repo source read {repository} {} --revision {}",
+        shell_quote(path), shell_quote(revision)
+    )]
+    SourcePathIsFile { repository: String, path: String, revision: String },
+
+    #[error(
+        "'{path}' at revision '{revision}' of {repository} is a directory, not a file. \
+        List it with: bitbucket repo source list {repository} --path {} --revision {} \
+        --select values.path,values.type",
+        shell_quote(path), shell_quote(revision)
+    )]
+    SourcePathIsDirectory { repository: String, path: String, revision: String },
+
+    #[error(
+        "'{path}' in {repository} is a binary file ({size} bytes): repo source read prints text \
+        files only. Clone the repository with git to work with binary files"
+    )]
+    SourceFileIsBinary { repository: String, path: String, size: u64 },
+
+    #[error(
+        "no branch, tag or commit '{revision}' in {repository}, or this identity cannot see the repository. \
+        List the branches with: bitbucket branch list {repository} --select values.name,next \
+        (or pass a commit hash as --revision). If that fails too, check the repository name with: \
+        bitbucket repo list {} --select values.slug,next",
+        workspace_of(repository)
+    )]
+    RevisionNotFound { repository: String, revision: String },
+
+    #[error(
+        "nothing found at '{path}' at revision '{revision}' of {repository}: the path, the revision or the \
+        repository does not exist, or this identity cannot see it. Paths are case-sensitive and relative to \
+        the repository root. Check the revision with: bitbucket branch list {repository} --select values.name,next \
+        then the path with: bitbucket repo source list {repository} --revision {} --select values.path,values.type. \
+        If both fail, check the repository name with: bitbucket repo list {} --select values.slug,next",
+        shell_quote(revision), workspace_of(repository)
+    )]
+    SourcePathNotFound { repository: String, path: String, revision: String },
+}
+
+/// The workspace part of a `workspace/repo_slug` identifier.
+fn workspace_of(repository: &str) -> &str {
+    repository.split('/').next().unwrap_or(repository)
+}
+
+/// `value` as one shell word for a command suggested in an error: file and
+/// branch names may hold spaces or shell syntax.
+fn shell_quote(value: &str) -> String {
+    let plain = |c: char| c.is_alphanumeric() || "/._-+:@%,=".contains(c);
+    if !value.is_empty() && value.chars().all(plain) {
+        value.to_string()
+    } else {
+        format!("'{}'", value.replace('\'', r"'\''"))
+    }
 }
 
 impl CliError {

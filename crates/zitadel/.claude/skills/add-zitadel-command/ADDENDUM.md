@@ -8,7 +8,7 @@ Section headings match `SKILL.md`'s step numbers — only steps where this crate
 deviates from or adds to the generic skill are covered. Steps not listed follow
 `SKILL.md` as-is.
 
-## Step 1 — Scope
+## Step 2 — Scope
 
 - **Permission check**: ZITADEL authorizes by **manager roles** on the calling
   identity (IAM_OWNER, IAM_ORG_MANAGER, ORG_OWNER, ORG_USER_MANAGER,
@@ -20,7 +20,7 @@ deviates from or adds to the generic skill are covered. Steps not listed follow
 - No new OAuth scope is normally needed; if one is, add it to the scope constants
   in `endpoints.rs` (`SERVICE_USER_SCOPES`, and the `--user <USER_ID>` scopes) and re-run `auth login` (and `auth login --user <USER_ID>` for each person).
 
-## Step 2 — API research
+## Step 3 — API research
 
 - Docs: `https://zitadel.com/docs/apis/introduction` (overview) and the per-service
   references under `https://zitadel.com/docs/apis/resources/` (use WebFetch).
@@ -41,7 +41,7 @@ deviates from or adds to the generic skill are covered. Steps not listed follow
 - Validate every enum filter client-side (clap `ValueEnum`): ZITADEL answers an
   unknown enum value with 200 and zero results instead of an error.
 
-## Step 6 — e2e tests
+## Step 7 — e2e tests
 
 `crates/zitadel/src/tests/e2e_tests.rs`, each test `#[ignore = "e2e: requires zitadel init"]`.
 

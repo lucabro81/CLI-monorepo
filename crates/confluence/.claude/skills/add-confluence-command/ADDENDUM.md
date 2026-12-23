@@ -9,7 +9,7 @@ Section headings below match `SKILL.md`'s step numbers — only steps where
 this crate deviates from or adds to the generic skill are covered here.
 Steps not listed follow `SKILL.md` as-is.
 
-## Step 1 — Scope
+## Step 2 — Scope
 
 - A new OAuth scope requires editing the app/Service Account credential in
   developer.atlassian.com or admin.atlassian.com (whichever Setup option was
@@ -23,7 +23,7 @@ Steps not listed follow `SKILL.md` as-is.
   `SCOPES` covers a new endpoint just because it's "close" — verify against
   [developer.atlassian.com/cloud/confluence/scopes-for-oauth-2-3LO-and-forge-apps](https://developer.atlassian.com/cloud/confluence/scopes-for-oauth-2-3LO-and-forge-apps/).
 
-## Step 2 — API research
+## Step 3 — API research
 
 Docs: `https://developer.atlassian.com/cloud/confluence/rest/v2/intro/` (v2)
 and `https://developer.atlassian.com/cloud/confluence/rest/v1/intro/` (v1,
@@ -41,7 +41,7 @@ Ask the user which site/space to use for live verification and e2e tests
 before implementing a command that needs one; don't assume `jira`'s test
 project (`MER`) has a corresponding Confluence space — check first.
 
-## Step 5 — Manual live verification
+## Step 6 — Manual live verification
 
 Since there is no live-verified account yet, the first command implemented
 after this crate's initial batch (`page get/create/update/search`,
@@ -51,7 +51,7 @@ scope names there based on real 403 responses, same as `atlassian-admin`'s
 CLAUDE.md documents doing for its own scopes ("Corrections found via live
 testing").
 
-## Step 6 — e2e tests
+## Step 7 — e2e tests
 
 Not set up yet. When adding the first one, follow `jira`'s
 `tests/e2e_tests.rs` pattern: a `PageGuard` (RAII, mirroring jira's

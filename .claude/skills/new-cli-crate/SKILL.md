@@ -14,25 +14,30 @@ skill's job is everything that has to happen *before* that loop can start.
 Read the workspace root `CLAUDE.md` first if you haven't already (structure
 convention, error handling, flag conventions).
 
-## 0. Plan, issue, and branch
+## 0. Issue, approved plan, and branch
 
-Before scaffolding, follow root `CLAUDE.md`'s "Feature workflow: plan → issue
-→ branch": write the plan for this crate (service, auth approach if already
-known, initial command pool), open a GitHub issue with the plan as its body,
-then create and check out the linked branch:
+Follow root `CLAUDE.md`'s "Feature workflow: issue → approved plan → branch".
+The auth design (step 2) and the command pool (step 3) are discussed with the
+user **before** scaffolding, because they are the core of the plan:
+
+1. Open the issue with the need and the open questions:
+   `gh issue create --title "New crate: <service>" --body "<need, open questions>"`
+2. Do the research and discussion of steps 2 and 3 (nothing is written to the
+   repo yet).
+3. Enter plan mode (`EnterPlanMode`), write the plan (service, auth design,
+   command pool) and submit it with `ExitPlanMode`. Stop there until the user
+   approves it: a plan in the issue or in chat is not approval.
+4. Put the approved plan in the issue, then create the linked branch:
 
 ```sh
-gh issue create --title "New crate: <service>" --body "<plan>"
+gh issue edit <issue-number> --body-file <plan-file>
 gh issue develop <issue-number> --name "issue<issue-number>" --checkout
 ```
 
-Everything from step 1 (scaffold) onward happens on this branch. The plan's
+Then run step 1 (scaffold) and everything after it on this branch. The plan's
 last step is always the independent review (step 7: `cold-reviewer` +
-`docs-auditor`). The auth
-design (step 2) and command pool (step 3) discussions with the user can
-still refine the plan after the issue is opened — update the issue body
-(`gh issue edit <number> --body ...`) if it changes materially rather than
-letting the issue go stale.
+`docs-auditor`). If the plan changes materially later, update the issue body
+rather than letting it go stale.
 
 ## 1. Scaffold
 

@@ -99,6 +99,56 @@ pub fn path_branches(workspace: &str, repo_slug: &str, page: Option<u32>) -> Res
     Ok(with_query(base, &page.map(|page| format!("page={page}")).into_iter().collect::<Vec<_>>()))
 }
 
+/// A single branch by name; `/` in the name is encoded.
+pub fn path_branch(workspace: &str, repo_slug: &str, name: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/refs/branches/{}", repository_base(workspace, repo_slug)?, encode(name)?))
+}
+
+/// A single tag by name; `/` in the name is encoded.
+pub fn path_tag(workspace: &str, repo_slug: &str, name: &str) -> Result<String, InvalidSegment> {
+    Ok(format!("{}/refs/tags/{}", repository_base(workspace, repo_slug)?, encode(name)?))
+}
+
+/// A file or directory at `revision` (raw contents for a file). `path` is
+/// relative to the repository root; its `/` separate segments, each encoded on
+/// its own, and empty segments (leading, trailing, double `/`) are dropped.
+pub fn path_source(workspace: &str, repo_slug: &str, revision: &str, path: &str) -> Result<String, InvalidSegment> {
+    let mut url = format!("{}/src/{}", repository_base(workspace, repo_slug)?, encode(revision)?);
+    for segment in path.split('/').filter(|segment| !segment.is_empty()) {
+        url.push('/');
+        url.push_str(&encode(segment)?);
+    }
+    Ok(url)
+}
+
+/// The JSON metadata (`type`, `size`, `attributes`) of a file or directory.
+pub fn path_source_meta(workspace: &str, repo_slug: &str, revision: &str, path: &str) -> Result<String, InvalidSegment> {
+    // The root directory is only served with a trailing slash.
+    let slash = if path.split('/').all(str::is_empty) { "/" } else { "" };
+    Ok(format!("{}{slash}?format=meta", path_source(workspace, repo_slug, revision, path)?))
+}
+
+/// The entries of a directory. The trailing slash is required for the root
+/// directory; Bitbucket's default page holds only 10 entries, so 100 are asked.
+/// `page` is the opaque cursor from the previous page's `next` URL.
+pub fn path_source_listing(
+    workspace: &str,
+    repo_slug: &str,
+    revision: &str,
+    path: &str,
+    max_depth: Option<u32>,
+    page: Option<&str>,
+) -> Result<String, InvalidSegment> {
+    let mut params = vec!["pagelen=100".to_string()];
+    if let Some(max_depth) = max_depth {
+        params.push(format!("max_depth={max_depth}"));
+    }
+    if let Some(page) = page {
+        params.push(format!("page={}", encode_query_value(page)));
+    }
+    Ok(with_query(format!("{}/", path_source(workspace, repo_slug, revision, path)?), &params))
+}
+
 /// The effective branching model configured for a repository.
 pub fn path_branching_model(workspace: &str, repo_slug: &str) -> Result<String, InvalidSegment> {
     Ok(format!("{}/branching-model", repository_base(workspace, repo_slug)?))

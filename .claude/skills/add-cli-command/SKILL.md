@@ -10,18 +10,26 @@ a crate in this monorepo. Follow the steps in order. Don't skip the research
 or the verification loop — "compiles and unit tests pass" is not "done" for
 these crates.
 
-## 0. Plan, issue, and branch
+## 0. Issue, approved plan, and branch
 
-Before step 1, follow root `CLAUDE.md`'s "Feature workflow: plan → issue →
-branch": write the plan for this command, open a GitHub issue with the plan
-as its body, then create and check out the linked branch:
+Follow root `CLAUDE.md`'s "Feature workflow: issue → approved plan → branch".
+Steps 1-4 below (scope, API research, design) are what feeds the plan, so do
+them **before** writing any test or code, in this order:
+
+1. Open the issue with the need and the open questions:
+   `gh issue create --title "<crate>: <command>" --body "<need, open questions>"`
+2. Do steps 1-3, settling the open questions with the user.
+3. Enter plan mode (`EnterPlanMode`), write the plan (step 4's design is its
+   core) and submit it with `ExitPlanMode`. Stop there until the user approves
+   it: a plan in the issue or in chat is not approval.
+4. Put the approved plan in the issue, then create the linked branch:
 
 ```sh
-gh issue create --title "<crate>: <command>" --body "<plan>"
+gh issue edit <issue-number> --body-file <plan-file>
 gh issue develop <issue-number> --name "issue<issue-number>" --checkout
 ```
 
-Everything from step 1 onward happens on this branch. The plan's last step is
+Everything from step 5 onward happens on this branch. The plan's last step is
 always the independent review (step 10: `cold-reviewer` + `docs-auditor`).
 
 ## 1. Identify the crate and load its addendum
@@ -50,8 +58,8 @@ report.
 
 Before writing anything, make sure these are nailed down. Use AskUserQuestion
 for anything ambiguous — guessing wrong here means rework later. This initial
-briefing is the most important step: the rest of this skill runs largely
-unsupervised, so anything not pinned down here becomes an assumption baked
+briefing is the most important step: once the plan is approved, the rest of
+this skill runs largely unsupervised, so anything not pinned down here becomes an assumption baked
 into the implementation.
 
 Check open GitHub issues for this crate (`gh issue list --label <crate>`, per
@@ -99,7 +107,7 @@ established in the conversation.
 
 ## 4. Design — write it down before coding
 
-Sketch (briefly, in your own response, not a separate doc):
+This design goes into the plan the user approves in plan mode (step 0). Sketch:
 
 - The `endpoints.rs` constant(s)/path-builder function(s) needed. Every caller
   value in a path goes through `url_path_segment::encode` (and a query value
@@ -119,11 +127,12 @@ Sketch (briefly, in your own response, not a separate doc):
   needed here already exists in a shared location (e.g. `context.rs`) before
   writing a new one.
 
-Then implement **incrementally, one logical unit at a time** (per root
+Once the plan is approved, implement **incrementally, one logical unit at a time** (per root
 CLAUDE.md): e.g. endpoints → client method → error variants → cli parsing →
 handler → dispatch, each as its own edit with a one-line description of what
 it does and why, so the pieces remain individually reviewable even though the
-loop runs end-to-end without pausing for approval between them.
+loop runs end-to-end without pausing for approval between them (the plan's
+approval covers them).
 
 ## 5. TDD — red, then green
 
@@ -278,7 +287,7 @@ must list this step as its last one.
 
 ## 11. Final report
 
-This skill is meant to run largely unsupervised end-to-end — possibly invoked
+After the plan's approval this skill runs largely unsupervised — possibly invoked
 by an agent that is itself a user of this CLI, not a human watching every
 step. Compensate for that with a **detailed final report** to the user,
 covering:
