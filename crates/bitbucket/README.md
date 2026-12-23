@@ -17,6 +17,8 @@ CLI for Bitbucket Cloud, designed to be driven by an LLM agent (output is JSON, 
   - [`bitbucket repo list <workspace>`](#bitbucket-repo-list-workspace)
   - [`bitbucket repo create <workspace>/<repo_slug>`](#bitbucket-repo-create-workspacerepo_slug)
   - [`bitbucket repo delete <workspace>/<repo_slug>`](#bitbucket-repo-delete-workspacerepo_slug)
+  - [`bitbucket repo source list <workspace>/<repo_slug>`](#bitbucket-repo-source-list-workspacerepo_slug)
+  - [`bitbucket repo source read <workspace>/<repo_slug> <path>`](#bitbucket-repo-source-read-workspacerepo_slug-path)
   - [`bitbucket pr create <workspace>/<repo_slug>`](#bitbucket-pr-create-workspacerepo_slug)
   - [`bitbucket pr update <workspace>/<repo_slug> <id>`](#bitbucket-pr-update-workspacerepo_slug-id)
   - [`bitbucket pr approve <workspace>/<repo_slug> <id>`](#bitbucket-pr-approve-workspacerepo_slug-id)
@@ -39,7 +41,7 @@ CLI for Bitbucket Cloud, designed to be driven by an LLM agent (output is JSON, 
 
 ## Status
 
-`init`, `doctor`, `auth login`/`auth whoami`/`auth logout`, `repo get`, `repo list`, `repo create`, `repo delete`, `pr get`, `pr list`, `pr create`, `pr update`, `pr comment`, `pr list-comments`, `pr update-comment`, `pr approve`, `pr unapprove`, `pr decline`, `pr merge`, `pr diff`, `branch list`, `branch create`, `branch suggest-name`, `workspace members` implemented. See [CLAUDE.md](CLAUDE.md) for architecture and the planned command list.
+`init`, `doctor`, `auth login`/`auth whoami`/`auth logout`, `repo get`, `repo list`, `repo create`, `repo delete`, `repo source list`, `repo source read`, `pr get`, `pr list`, `pr create`, `pr update`, `pr comment`, `pr list-comments`, `pr update-comment`, `pr approve`, `pr unapprove`, `pr decline`, `pr merge`, `pr diff`, `branch list`, `branch create`, `branch suggest-name`, `workspace members` implemented. See [CLAUDE.md](CLAUDE.md) for architecture and the planned command list.
 
 ## Setup
 
@@ -211,6 +213,39 @@ cargo run -p bitbucket -- repo delete <workspace>/my-repo --confirm
 ```
 
 Returns `{"deleted": true, "repository": "<workspace>/<repo_slug>"}`. Requires the `repository:admin` scope.
+
+### `bitbucket repo source list <workspace>/<repo_slug>`
+
+Lists the files and directories in a repository directory (like `ls`), at any branch, tag or commit. It does not list commits: Bitbucket's entry types `commit_file` and `commit_directory` just mean file and directory.
+
+```sh
+cargo run -p bitbucket -- repo source list <workspace>/my-repo --select values.path,values.type,values.size
+cargo run -p bitbucket -- repo source list <workspace>/my-repo --path src --revision feature/x --select values.path,values.type
+cargo run -p bitbucket -- repo source list <workspace>/my-repo --max-depth 3 --select values.path,next
+cargo run -p bitbucket -- repo source list <workspace>/my-repo --max-depth 3 --page 8xhd --select values.path,next
+```
+
+**Flags:**
+- `--path <PATH>` — directory to list, relative to the repository root (default: the root). A file is an error that points at `repo source read`
+- `--revision <REVISION>` — branch, tag or commit hash (default: `HEAD`, the main branch). Bitbucket refuses names containing `/` here, so the CLI first looks them up as a branch, then as a tag, and uses their commit hash
+- `--max-depth <N>` — levels of subdirectories to include, at least 1 (default: 1, only the directory itself). Too high a value on a big repository makes Bitbucket time out with status 555
+- `--page <PAGE>` — next page: the value of the `page` parameter in the previous response's `next` URL. It is an opaque string, not a number. Keep the other flags unchanged
+
+Up to 100 entries per page; no `next` in the response means it was the last one. `--select` or `--select-all` is required. Requires the `repository` scope.
+
+### `bitbucket repo source read <workspace>/<repo_slug> <path>`
+
+Prints the contents of one text file (like `cat`), at any branch, tag or commit.
+
+```sh
+cargo run -p bitbucket -- repo source read <workspace>/my-repo README.md
+cargo run -p bitbucket -- repo source read <workspace>/my-repo src/main.rs --revision feature/x
+```
+
+**Flags:**
+- `--revision <REVISION>` — as in `repo source list`
+
+Output is the file as is, not JSON: `--select` has no effect, and there is no size cap, so check `values.size` with `repo source list` first if the file may be large. A symbolic link prints the path it points to. A directory is an error that points at `repo source list`; a binary file (flagged by Bitbucket, or not valid UTF-8) is an error with its size. Files stored with Git LFS are not specifically supported. Requires the `repository` scope.
 
 ### `bitbucket pr create <workspace>/<repo_slug>`
 
@@ -480,7 +515,7 @@ All commands that return JSON support a `--select` flag for client-side field pr
 
 **`--select` is mandatory on list commands** (`repo list`, `pr list`, `pr list-comments`, `branch list`, `workspace members`): their responses are paginated collections that can be large. Omitting both `--select` and `--select-all` fails with an error giving the response's byte size and top-level field names, instead of printing it. `--select-all` is the explicit opt-out that prints the whole response, but a response over 30000 bytes (pretty-printed) is still refused, so narrow it with `--select` instead.
 
-Every other JSON command (`doctor`, `auth whoami`, `auth logout`, `repo get`/`create`/`delete`, `pr get`/`create`/`update`/`comment`/`update-comment`/`approve`/`unapprove`/`decline`/`merge`, `branch create`, `branch suggest-name`) returns a single object that stays small. It prints in full when `--select` is omitted, and `--select` still narrows it. The same 30000-byte cap applies. `pr diff` prints raw diff text, not JSON, so `--select` has no effect on it.
+Every other JSON command (`doctor`, `auth whoami`, `auth logout`, `repo get`/`create`/`delete`, `pr get`/`create`/`update`/`comment`/`update-comment`/`approve`/`unapprove`/`decline`/`merge`, `branch create`, `branch suggest-name`) returns a single object that stays small. It prints in full when `--select` is omitted, and `--select` still narrows it. The same 30000-byte cap applies. `pr diff` and `repo source read` print raw text, not JSON, so `--select` has no effect on them.
 
 ```sh
 # only the fields you care about from a repo

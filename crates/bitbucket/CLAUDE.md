@@ -4,7 +4,7 @@ Architecture and design notes for the `bitbucket` crate. Global rules (TDD, erro
 
 ## Status
 
-`init`, `doctor`, `auth login`, `auth whoami`, `auth logout`, `repo get`, `repo list`, `repo create`, `repo delete`, `pr get`, `pr list`, `pr create`, `pr update`, `pr comment`, `pr list-comments`, `pr update-comment`, `pr approve`, `pr unapprove`, `pr decline`, `pr merge`, `pr diff`, `branch list`, `branch create`, `branch suggest-name`, `workspace members` implemented. Other commands not started yet.
+`init`, `doctor`, `auth login`, `auth whoami`, `auth logout`, `repo get`, `repo list`, `repo create`, `repo delete`, `repo source list`, `repo source read`, `pr get`, `pr list`, `pr create`, `pr update`, `pr comment`, `pr list-comments`, `pr update-comment`, `pr approve`, `pr unapprove`, `pr decline`, `pr merge`, `pr diff`, `branch list`, `branch create`, `branch suggest-name`, `workspace members` implemented. Other commands not started yet.
 
 ## Module map (mirrors crates/jira)
 
@@ -18,7 +18,9 @@ src/
                     user_app_check(), check_user_app_flag(), prompt_secret()
                     (hidden on a terminal, #196), non_empty() (an empty answer is
                     CliError::EmptyInput, #218); human onboarding flow [implemented]
-    repo.rs       — run(RepoCommand); dispatches all repo subcommands   [get, list, create, delete implemented]
+    repo.rs       — run(RepoCommand); dispatches all repo subcommands   [get, list, create, delete, source list,
+                    source read implemented]; list_source(), read_source(), resolve_revision(),
+                    decode_text() take the client, so tests run them against a local server
     pr.rs         — run(PrCommand); dispatches all pr subcommands       [get, list, create, update, comment,
                     list-comments, update-comment, approve, unapprove, decline, merge, diff implemented]
     branch.rs     — run(BranchCommand); dispatches all branch subcommands [list, create, suggest-name implemented]
@@ -36,14 +38,16 @@ src/
                     send(), which sends through oauth_user_login::BearerToken (with_renewer: a 401
                     renews once and repeats the request, issue #240; ClientError::Renewal);
                     Bitbucket REST API v2.0 methods [get_current_user, get_repository,
-                    list_repositories, create_repository, delete_repository, list_pull_requests,
+                    list_repositories, create_repository, delete_repository, list_source,
+                    get_source_meta, get_source_file (bytes, via get_bytes), get_branch, get_tag,
+                    list_pull_requests,
                     get_pull_request, create_pull_request, update_pull_request,
                     create_pull_request_comment, list_pull_request_comments,
                     update_pull_request_comment, approve_pull_request, unapprove_pull_request,
                     decline_pull_request, merge_pull_request, get_pull_request_diff, list_branches,
                     list_workspace_members implemented]
   cli.rs          — clap structs: Cli (--select, --select-all, --user <USER_ID> global), Command, AuthCommand, RepoCommand,
-                    PrCommand, BranchCommand, WorkspaceCommand. No logic.
+                    SourceCommand, PrCommand, BranchCommand, WorkspaceCommand. No logic.
   context.rs      — config_dir(), load_app_config(), load_oauth_config(identity),
                     authenticated_client(identity) (client with rejected_token_renewer, issue #240),
                     client_error_to_cli(e) (Renewal as is, InvalidPathSegment by value, else
@@ -52,7 +56,8 @@ src/
                     print_json(value, select), split_repository(repository) (shared by
                     repo and pr commands).
   endpoints.rs    — URL/path constants for OAuth and REST API v2.0; workspace/repo
-                    slugs through url_path_segment::encode, pr diff's path and pr list's
+                    slugs, revisions, ref names and each piece of a source path through
+                    url_path_segment::encode, the source cursor, pr diff's path and pr list's
                     state through encode_query_value (builders return Result,
                     ClientError::InvalidPathSegment → CliError::InvalidPathSegment, #286).
   error.rs        — CliError (top-level, thiserror-derived), including a
@@ -204,6 +209,8 @@ Config layout, mirroring jira (`$XDG_CONFIG_HOME/bitbucket-cli/`, falling back t
 | `repo list <workspace> [--page]` | `GET /2.0/repositories/{workspace}`, paginated (`--page`), supports `--select` |
 | `repo create <workspace>/<repo_slug> [--description --private --project]` | `POST /2.0/repositories/{workspace}/{repo_slug}`, `scm` always `git`, supports `--select` |
 | `repo delete <workspace>/<repo_slug> --confirm` | `DELETE /2.0/repositories/{workspace}/{repo_slug}`, destructive, requires `--confirm`, synthesizes `{"deleted": true, "repository": ...}`, supports `--select` |
+| `repo source list <workspace>/<repo_slug> [--path --revision --max-depth --page]` | `GET /2.0/repositories/{workspace}/{repo_slug}/src/{revision}/{path}/?pagelen=100`, files and directories of one directory, `--page` is an opaque cursor; with `--path`, a `?format=meta` call first refuses a file; supports `--select` |
+| `repo source read <workspace>/<repo_slug> <path> [--revision]` | `GET .../src/{revision}/{path}?format=meta` (refuses directories and binary files), then the raw contents; prints text (not JSON), `--select` has no effect |
 | `pr list <workspace>/<repo_slug> [--state --page]` | `GET /2.0/repositories/{workspace}/{repo_slug}/pullrequests`, paginated (`--page`), optional `--state` filter (OPEN/MERGED/DECLINED/SUPERSEDED), supports `--select` |
 | `pr get <workspace>/<repo_slug> <id>` | `GET /2.0/repositories/{workspace}/{repo_slug}/pullrequests/{id}`, supports `--select` |
 | `pr create <workspace>/<repo_slug> --title --source [--destination --description --close-source-branch --reviewers --draft]` | `POST /2.0/repositories/{workspace}/{repo_slug}/pullrequests`, `--reviewers` is a comma-separated list of reviewer UUIDs (find them with `workspace members`), `--draft` sends `"draft": true`, supports `--select` |
@@ -248,6 +255,8 @@ scopes a command needs is documented per-command, not enforced by `doctor`.
   | `repo list` | **no** | paginated collection |
   | `repo create` | yes | single repository object, fixed shape |
   | `repo delete` | yes | synthesized by us: `{"deleted": true, "repository": ...}` |
+  | `repo source list` | **no** | paginated collection |
+  | `repo source read` | N/A | raw file text, not JSON, `--select` has no effect |
   | `pr get` | yes | single pull request object, fixed shape |
   | `pr list` | **no** | paginated collection |
   | `pr create` | yes | single pull request object, fixed shape |
@@ -265,6 +274,7 @@ scopes a command needs is documented per-command, not enforced by `doctor`.
   | `branch suggest-name` | yes | small fixed-shape object |
   | `workspace members` | **no** | paginated collection |
 - Bitbucket Cloud REST API v2.0 base: `https://api.bitbucket.org/2.0`.
+- **`/src` (`repo source`, issue #295)**, verified live: `next` carries an opaque cursor (`?page=8xhd`), so `--page` is a string here, unlike the numeric `--page` of the other lists. `HEAD` is the main branch. A branch or tag name containing `/` is refused even percent-encoded (`Commit not found`), so `resolve_revision` turns it into a commit hash through `refs/branches/{name}`, then `refs/tags/{name}`. The root directory needs a trailing slash, and a file path with a trailing slash still returns the file, hence the `?format=meta` check before listing. That metadata call answers 404 with an empty body whatever is missing (path, revision or repository), which `source_meta` reports as `CliError::SourcePathNotFound`.
 - **Destructive commands** (e.g. `pr merge`, `pr decline`): no interactive prompts; require explicit `--confirm`, error message includes the exact retry command.
 
 ## Future: shared Atlassian library
