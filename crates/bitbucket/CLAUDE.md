@@ -25,7 +25,8 @@ src/
                     list-comments, update-comment, approve, unapprove, decline, merge, diff implemented]
     branch.rs     — run(BranchCommand); dispatches all branch subcommands [list, create, suggest-name implemented]
     commit.rs     — run(CommitCommand); dispatches all commit subcommands [list, changed-files, diff implemented];
-                    list_commits(), changed_files(), commit_diff() take the client, as in repo.rs
+                    list_commits(), changed_files(), commit_diff() take the client, as in repo.rs;
+                    changes() turns the arguments into an endpoints::Changes
     workspace.rs  — run(WorkspaceCommand); dispatches all workspace subcommands [members implemented]
   auth.rs         — AppConfig (sectioned app.json), OAuthConfig, Credentials,
                     Identity/UserId (re-exported from oauth-user-login), credentials_path(dir,
@@ -49,7 +50,7 @@ src/
                     list_commits, list_commit_changed_files, get_commit_diff,
                     list_workspace_members implemented]
   cli.rs          — clap structs: Cli (--select, --select-all, --user <USER_ID> global), Command, AuthCommand, RepoCommand,
-                    SourceCommand, PrCommand, BranchCommand, CommitCommand, WorkspaceCommand. No logic.
+                    SourceCommand, PrCommand, BranchCommand, CommitCommand, CommitSelection, WorkspaceCommand. No logic.
   context.rs      — config_dir(), load_app_config(), load_oauth_config(identity),
                     authenticated_client(identity) (client with rejected_token_renewer, issue #240),
                     client_error_to_cli(e) (Renewal as is, InvalidPathSegment by value, else
@@ -57,7 +58,7 @@ src/
                     login_error_to_cli(e, identity), oauth_section(), app_config_error(),
                     print_json(value, select), split_repository(repository) (shared by
                     repo, pr, branch and commit commands).
-  endpoints.rs    — URL/path constants for OAuth and REST API v2.0; workspace/repo
+  endpoints.rs    — URL/path constants for OAuth and REST API v2.0; Changes (one commit or --from/--to, #301); workspace/repo
                     slugs, revisions, ref names and each piece of a source path through
                     url_path_segment::encode, the source cursor, the path of pr diff, commit list and commit diff, and pr list's
                     state through encode_query_value (builders return Result,
@@ -230,8 +231,8 @@ Config layout, mirroring jira (`$XDG_CONFIG_HOME/bitbucket-cli/`, falling back t
 | `branch create <workspace>/<repo_slug> <name> --target` | `POST /2.0/repositories/{workspace}/{repo_slug}/refs/branches`, `--target` is a branch name or commit hash to create the new branch from, supports `--select` |
 | `branch suggest-name --issue-key --issue-type --issue-summary [--repository --prefix]` | Computes a suggested branch name from a Jira issue; `--prefix` overrides, else `--repository` resolves the real prefix via `GET /2.0/repositories/{workspace}/{repo_slug}/branching-model` (requires auth), else falls back to a local Bug→bugfix/else→feature heuristic (no auth), supports `--select` |
 | `commit list <workspace>/<repo_slug> [--revision --path --page]` | `GET /2.0/repositories/{workspace}/{repo_slug}/commits/{revision}`, newest first, paginated (`--page`, numeric), `--path` keeps only commits that changed it, supports `--select` |
-| `commit changed-files <workspace>/<repo_slug> <commit> [--page]` | `GET /2.0/repositories/{workspace}/{repo_slug}/diffstat/{commit}`, one entry per file against the first parent, refuses ranges, paginated (`--page`), supports `--select` |
-| `commit diff <workspace>/<repo_slug> <commit> [--context --path]` | `GET /2.0/repositories/{workspace}/{repo_slug}/diff/{commit}`, raw unified diff text (not JSON) against the first parent, refuses ranges, `--select` has no effect |
+| `commit changed-files <workspace>/<repo_slug> (<commit> \| --from --to [--only-changes-of-to]) [--page]` | `GET /2.0/repositories/{workspace}/{repo_slug}/diffstat/{commit}` (against the first parent) or `/diffstat/{to}..{from}?topic=false` (`topic=true` with `--only-changes-of-to`), one entry per file, refuses `A..B` values, paginated (`--page`), supports `--select` |
+| `commit diff <workspace>/<repo_slug> (<commit> \| --from --to [--only-changes-of-to]) [--context --path]` | `GET /2.0/repositories/{workspace}/{repo_slug}/diff/{spec}`, same `{spec}` and `topic` as `commit changed-files`, raw unified diff text (not JSON), refuses `A..B` values, `--select` has no effect |
 | `workspace members <workspace> [--page]` | `GET /2.0/workspaces/{workspace}/members`, paginated (`--page`), supports `--select`; the way to resolve a person to the `uuid` needed by `pr create --reviewers` |
 
 `doctor`/`init` are duplicated from jira's pattern (see "Future: shared Atlassian
@@ -284,7 +285,7 @@ scopes a command needs is documented per-command, not enforced by `doctor`.
   | `workspace members` | **no** | paginated collection |
 - Bitbucket Cloud REST API v2.0 base: `https://api.bitbucket.org/2.0`.
 - **`/src` (`repo source`, issue #295)**, verified live: `next` carries an opaque cursor (`?page=8xhd`), so `--page` is a string here, unlike the numeric `--page` of the other lists. `HEAD` is the main branch. A branch or tag name containing `/` is refused even percent-encoded (`Commit not found`), so `resolve_revision` turns it into a commit hash through `refs/branches/{name}`, then `refs/tags/{name}`. The root directory needs a trailing slash, and a file path with a trailing slash still returns the file, hence the `?format=meta` check before listing. That metadata call answers 404 with an empty body whatever is missing (path, revision or repository), which `source_meta` reports as `CliError::SourcePathNotFound`; listing the root makes no metadata call, so its 404 becomes `CliError::RevisionNotFound`. The path is checked for `.`/`..` before the revision lookup, so a refused path sends nothing. Commands suggested in these errors go through `error::shell_quote`.
-- **`/commits`, `/diffstat`, `/diff` (`commit`, issue #297)**, verified live: names containing `/` work percent-encoded, unlike on `/src`, so there is no `resolve_revision` here. `--page` is numeric (`next` also carries a `ctx`, not needed). `/diff/{branch}` is the diff of the branch's last commit, not of the branch. `/diff` and `/diffstat` accept `A..B` in the opposite order to `git diff` (`old..new` answers 200 with no changes), so a value containing `..` is refused (`CliError::CommitRangeNotSupported`) before sending anything. An unknown `path` answers 200 with an empty result. A 404 (revision or repository missing, sometimes with a whole HTML page as body) becomes `CliError::RevisionNotFound`.
+- **`/commits`, `/diffstat`, `/diff` (`commit`, issue #297)**, verified live: names containing `/` work percent-encoded, unlike on `/src`, so there is no `resolve_revision` here. `--page` is numeric (`next` also carries a `ctx`, not needed). `/diff/{branch}` is the diff of the branch's last commit, not of the branch. `/diff` and `/diffstat` accept `A..B` in the opposite order to `git diff` (`old..new` answers 200 with no changes), so a value containing `..` is refused (`CliError::CommitRangeNotSupported`) before sending anything. Two revisions are compared with `--from`/`--to` (issue #301): `endpoints::Changes::spec` is the only place that builds `{to}..{from}`. `topic=false` compares the two states; `topic=true`, Bitbucket's default, compares `to` with the point where it split from `from`, as a pull request does (`--only-changes-of-to`). A 404 there does not say which revision is missing (`CliError::ComparedRevisionNotFound` names both). An unknown `path` answers 200 with an empty result. A 404 (revision or repository missing, sometimes with a whole HTML page as body) becomes `CliError::RevisionNotFound`.
 - **Destructive commands** (e.g. `pr merge`, `pr decline`): no interactive prompts; require explicit `--confirm`, error message includes the exact retry command.
 
 ## Future: shared Atlassian library
