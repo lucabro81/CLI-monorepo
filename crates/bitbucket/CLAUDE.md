@@ -56,7 +56,7 @@ src/
                     ApiRequestFailed), login_command(identity),
                     login_error_to_cli(e, identity), oauth_section(), app_config_error(),
                     print_json(value, select), split_repository(repository) (shared by
-                    repo and pr commands).
+                    repo, pr, branch and commit commands).
   endpoints.rs    — URL/path constants for OAuth and REST API v2.0; workspace/repo
                     slugs, revisions, ref names and each piece of a source path through
                     url_path_segment::encode, the source cursor, the path of pr diff, commit list and commit diff, and pr list's
@@ -284,7 +284,7 @@ scopes a command needs is documented per-command, not enforced by `doctor`.
   | `workspace members` | **no** | paginated collection |
 - Bitbucket Cloud REST API v2.0 base: `https://api.bitbucket.org/2.0`.
 - **`/src` (`repo source`, issue #295)**, verified live: `next` carries an opaque cursor (`?page=8xhd`), so `--page` is a string here, unlike the numeric `--page` of the other lists. `HEAD` is the main branch. A branch or tag name containing `/` is refused even percent-encoded (`Commit not found`), so `resolve_revision` turns it into a commit hash through `refs/branches/{name}`, then `refs/tags/{name}`. The root directory needs a trailing slash, and a file path with a trailing slash still returns the file, hence the `?format=meta` check before listing. That metadata call answers 404 with an empty body whatever is missing (path, revision or repository), which `source_meta` reports as `CliError::SourcePathNotFound`; listing the root makes no metadata call, so its 404 becomes `CliError::RevisionNotFound`. The path is checked for `.`/`..` before the revision lookup, so a refused path sends nothing. Commands suggested in these errors go through `error::shell_quote`.
-- **`/commits`, `/diffstat`, `/diff` (`commit`, issue #297)**, verified live: names containing `/` work percent-encoded, unlike on `/src`, so there is no `resolve_revision` here. `--page` is numeric (`next` also carries a `ctx`, not needed). `/diff/{branch}` is the diff of the branch's last commit, not of the branch. `/diff` and `/diffstat` accept `A..B` in the opposite order to `git diff`, so a value containing `..` is refused (`CliError::CommitRangeNotSupported`) before sending anything. An unknown `path` answers 200 with an empty result. A 404 (revision or repository missing, sometimes with a whole HTML page as body) becomes `CliError::RevisionNotFound`.
+- **`/commits`, `/diffstat`, `/diff` (`commit`, issue #297)**, verified live: names containing `/` work percent-encoded, unlike on `/src`, so there is no `resolve_revision` here. `--page` is numeric (`next` also carries a `ctx`, not needed). `/diff/{branch}` is the diff of the branch's last commit, not of the branch. `/diff` and `/diffstat` accept `A..B` in the opposite order to `git diff` (`old..new` answers 200 with no changes), so a value containing `..` is refused (`CliError::CommitRangeNotSupported`) before sending anything. An unknown `path` answers 200 with an empty result. A 404 (revision or repository missing, sometimes with a whole HTML page as body) becomes `CliError::RevisionNotFound`.
 - **Destructive commands** (e.g. `pr merge`, `pr decline`): no interactive prompts; require explicit `--confirm`, error message includes the exact retry command.
 
 ## Future: shared Atlassian library
