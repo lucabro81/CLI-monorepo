@@ -141,8 +141,8 @@ write only their own section (`client_credentials` for the app, the browser cons
 for that person).
 Exit code (issue #194): `CliError::exit_code()` returns 3 for `NotAuthenticatedService`, `NotAuthenticatedUser` and `UserLoginExpired` (a person's refresh token refused, `LoginError::TokenRejected`), 1 for everything else; `context::login_error_to_cli` keeps a refused service renewal, a transient `TokenExchange` and an unreadable (not missing) credentials file (`IoError`) out of code 3 — see root `CLAUDE.md`. `init --user-app` (issue #195) writes only the `user` section through `write_app_config(dir, AppSection::User, ..)`, logs nobody in and prints `commands::init::user_app_check` as `{"app_config": ...}`; `check_user_app_flag` refuses `--user <id>` (`CliError::UserAppWithUser`).
 
-- **OAuth consumer**: created in the Bitbucket workspace (Settings → OAuth consumers →
-  Add consumer). Callback URL `http://localhost:8080/callback` is needed only for
+- **OAuth consumer**: created in the Bitbucket workspace (Settings → Apps and features →
+  OAuth clients → Create OAuth client). Callback URL `http://localhost:8080/callback` is needed only for
   `--user <id>`; it doesn't affect `client_credentials`. A consumer can have several
   callback URLs (issue #250). Produces a `Key` (client_id) and `Secret`
   (client_secret). The token's identity is whichever account created the consumer —

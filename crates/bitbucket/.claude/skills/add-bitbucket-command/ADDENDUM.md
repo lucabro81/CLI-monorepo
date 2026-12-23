@@ -12,7 +12,7 @@ Steps not listed (1, 4-6, 8-11) follow `SKILL.md` as-is.
 ## Step 2 — Scope
 
 - A new OAuth scope requires editing the workspace OAuth consumer (Settings →
-  OAuth consumers → edit) — a one-time human step. Per issue #76, do **not**
+  Apps and features → OAuth clients → edit) — a one-time human step. Per issue #76, do **not**
   add a new key to `doctor`'s permissions check for this; it reports
   `granted_scopes` as-is.
 
