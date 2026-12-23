@@ -48,8 +48,8 @@ fn commit_diff(client: &BitbucketClient, repository: &str, commit: &str, context
         .map_err(|e| commit_error(e, repository, commit))
 }
 
-/// Refuses `A..B`: Bitbucket accepts it in the opposite order to git and would
-/// silently answer with a reversed diff. No branch or tag name contains `..`.
+/// Refuses `A..B`: Bitbucket reads it in the opposite order to git, so
+/// `old..new` would silently answer with no changes. No branch or tag name contains `..`.
 fn check_single_commit(repository: &str, commit: &str) -> Result<(), CliError> {
     if commit.contains("..") {
         return Err(CliError::CommitRangeNotSupported { repository: repository.to_string(), value: commit.to_string() });

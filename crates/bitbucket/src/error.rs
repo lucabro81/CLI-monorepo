@@ -117,10 +117,12 @@ pub enum CliError {
     ApiRequestFailed { reason: String },
 
     #[error(
-        "'{value}' can't be used in a workspace slug, a repository slug, a --revision or a file path: \
+        "'{value}' can't be used in a workspace slug, a repository slug, a branch, tag or commit, or a file path: \
         it would not stay one part of the API path (empty, '.' and '..' are refused). Nothing was \
         sent. Pass the repository as <workspace>/<repo_slug>, e.g. acme/website (list them with \
-        `bitbucket repo list <workspace>`), and file paths relative to the repository root, e.g. src/main.rs"
+        `bitbucket repo list <workspace>`), a commit hash from \
+        `bitbucket commit list <workspace>/<repo_slug> --select values.hash,values.summary.raw,next`, \
+        and file paths relative to the repository root, e.g. src/main.rs"
     )]
     InvalidPathSegment { value: String },
 
@@ -193,7 +195,8 @@ pub enum CliError {
     #[error(
         "no branch, tag or commit '{revision}' in {repository}, or this identity cannot see the repository. \
         List the branches with: bitbucket branch list {repository} --select values.name,next \
-        (or pass a commit hash instead). If that fails too, check the repository name with: \
+        and the commits of one with: bitbucket commit list {repository} --revision <branch> \
+        --select values.hash,values.summary.raw,next. If the first fails too, check the repository name with: \
         bitbucket repo list {} --select values.slug,next",
         workspace_of(repository)
     )]

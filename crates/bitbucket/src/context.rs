@@ -154,7 +154,7 @@ pub fn print_json(value: &serde_json::Value, select: cli_fields::Select<'_>) -> 
 }
 
 /// Splits `workspace/repo_slug` into its two parts, rejecting any other shape.
-/// Shared by command groups that take a `workspace/repo_slug` identifier (`repo`, `pr`).
+/// Shared by command groups that take a `workspace/repo_slug` identifier (`repo`, `pr`, `branch`, `commit`).
 pub fn split_repository(repository: &str) -> Result<(&str, &str), CliError> {
     match repository.split_once('/') {
         Some((workspace, repo_slug)) if !workspace.is_empty() && !repo_slug.is_empty() => {

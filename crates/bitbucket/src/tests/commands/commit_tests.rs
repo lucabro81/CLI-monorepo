@@ -77,8 +77,8 @@ fn other_statuses_are_reported_as_they_are() {
 
 #[test]
 fn a_range_is_refused_before_any_request() {
-    // Bitbucket reads A..B in the opposite order to git and would answer with
-    // a reversed diff instead of an error.
+    // Bitbucket reads A..B in the opposite order to git: `old..new` answers
+    // with an empty diff instead of an error.
     let (url, server) = mock_server(&[]);
     let client = client(&url);
 
@@ -135,4 +135,28 @@ fn empty_results_are_not_errors() {
     server.join().unwrap();
     assert_eq!(commits, json!({"values": [], "size": 0}));
     assert_eq!(diff, "");
+}
+
+#[test]
+fn an_empty_or_dot_commit_error_names_the_commit_and_where_to_find_one() {
+    // An empty shell variable is the likely cause; nothing is sent.
+    let (url, server) = mock_server(&[]);
+    let client = client(&url);
+
+    for err in [
+        changed_files(&client, "ws/repo", "", None).unwrap_err(),
+        commit_diff(&client, "ws/repo", "", None, None).unwrap_err(),
+    ] {
+        assert_eq!(
+            err.to_string(),
+            "'' can't be used in a workspace slug, a repository slug, a branch, tag or commit, or a file path: \
+             it would not stay one part of the API path (empty, '.' and '..' are refused). Nothing was \
+             sent. Pass the repository as <workspace>/<repo_slug>, e.g. acme/website (list them with \
+             `bitbucket repo list <workspace>`), a commit hash from \
+             `bitbucket commit list <workspace>/<repo_slug> --select values.hash,values.summary.raw,next`, \
+             and file paths relative to the repository root, e.g. src/main.rs"
+        );
+    }
+
+    assert!(server.join().unwrap().is_empty(), "no request may reach the server");
 }
