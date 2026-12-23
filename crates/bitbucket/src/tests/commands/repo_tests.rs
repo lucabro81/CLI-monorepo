@@ -112,7 +112,8 @@ fn a_slash_revision_that_is_neither_branch_nor_tag_is_reported() {
         err.to_string(),
         "no branch, tag or commit 'feature/gone' in ws/repo, or this identity cannot see the repository. \
          List the branches with: bitbucket branch list ws/repo --select values.name,next \
-         (or pass a commit hash as --revision). If that fails too, check the repository name with: \
+         and the commits of one with: bitbucket commit list ws/repo --revision <branch> \
+         --select values.hash,values.summary.raw,next. If the first fails too, check the repository name with: \
          bitbucket repo list ws --select values.slug,next"
     );
 }
@@ -332,7 +333,8 @@ fn listing_the_root_at_an_unknown_revision_points_at_branch_list() {
         err.to_string(),
         "no branch, tag or commit 'mian' in ws/repo, or this identity cannot see the repository. \
          List the branches with: bitbucket branch list ws/repo --select values.name,next \
-         (or pass a commit hash as --revision). If that fails too, check the repository name with: \
+         and the commits of one with: bitbucket commit list ws/repo --revision <branch> \
+         --select values.hash,values.summary.raw,next. If the first fails too, check the repository name with: \
          bitbucket repo list ws --select values.slug,next"
     );
 }

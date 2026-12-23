@@ -83,6 +83,7 @@ fn run() -> Result<(), CliError> {
         Command::Repo { command } => commands::repo::run(command, select, &identity),
         Command::Pr { command } => commands::pr::run(command, select, &identity),
         Command::Branch { command } => commands::branch::run(command, select, &identity),
+        Command::Commit { command } => commands::commit::run(command, select, &identity),
         Command::Workspace { command } => commands::workspace::run(command, select, &identity),
     }
 }

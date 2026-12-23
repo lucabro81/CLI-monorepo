@@ -286,3 +286,62 @@ fn branch_and_tag_names_with_a_slash_stay_one_segment() {
     assert!(requests[0].starts_with("GET /repositories/ws/repo/refs/branches/feature%2FAGN-1 "), "got {}", requests[0]);
     assert!(requests[1].starts_with("GET /repositories/ws/repo/refs/tags/release%2F1.0 "), "got {}", requests[1]);
 }
+
+// --- commit (#297) ---
+
+#[test]
+fn commit_paths_without_options() {
+    let (url, server) = mock_server(&[("200 OK", r#"{"values":[]}"#), ("200 OK", r#"{"values":[]}"#), ("200 OK", "diff --git a/x b/x\n")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let commits = client.list_commits("ws", "repo", "HEAD", None, None).unwrap();
+    client.list_commit_changed_files("ws", "repo", "a1b2c3d", None).unwrap();
+    let diff = client.get_commit_diff("ws", "repo", "a1b2c3d", None, None).unwrap();
+
+    let requests = server.join().unwrap();
+    assert_eq!(commits, serde_json::json!({"values": []}));
+    assert_eq!(diff, "diff --git a/x b/x\n");
+    assert!(requests[0].starts_with("GET /repositories/ws/repo/commits/HEAD "), "got {}", requests[0]);
+    assert!(requests[1].starts_with("GET /repositories/ws/repo/diffstat/a1b2c3d "), "got {}", requests[1]);
+    assert!(requests[2].starts_with("GET /repositories/ws/repo/diff/a1b2c3d "), "got {}", requests[2]);
+}
+
+#[test]
+fn commit_paths_encode_the_revision_and_the_options() {
+    let (url, server) = mock_server(&[("200 OK", "{}"), ("200 OK", "{}"), ("200 OK", "")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    client.list_commits("ws", "repo", "feature/x?y", Some("src/a&b.rs"), Some(2)).unwrap();
+    client.list_commit_changed_files("ws", "repo", "feature/x", Some(3)).unwrap();
+    client.get_commit_diff("ws", "repo", "feature/x", Some(0), Some("src/a&b.rs#x")).unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(
+        requests[0].starts_with("GET /repositories/ws/repo/commits/feature%2Fx%3Fy?path=src%2Fa%26b.rs&page=2 "),
+        "got {}",
+        requests[0]
+    );
+    assert!(requests[1].starts_with("GET /repositories/ws/repo/diffstat/feature%2Fx?page=3 "), "got {}", requests[1]);
+    assert!(
+        requests[2].starts_with("GET /repositories/ws/repo/diff/feature%2Fx?context=0&path=src%2Fa%26b.rs%23x "),
+        "got {}",
+        requests[2]
+    );
+}
+
+#[test]
+fn commit_revisions_refuse_dot_dot_before_any_request() {
+    let (url, server) = mock_server(&[]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let results = [
+        client.list_commits("ws", "repo", "..", None, None).map(|_| ()),
+        client.list_commit_changed_files("ws", "repo", ".", None).map(|_| ()),
+        client.get_commit_diff("ws", "repo", "", None, None).map(|_| ()),
+    ];
+
+    assert!(server.join().unwrap().is_empty(), "no request may reach the server");
+    for result in results {
+        assert!(matches!(result, Err(ClientError::InvalidPathSegment(_))), "got {result:?}");
+    }
+}
