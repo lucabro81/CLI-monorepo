@@ -9,7 +9,7 @@ Section headings below match `SKILL.md`'s step numbers — only steps where
 this crate deviates from or adds to the generic skill are covered here.
 Steps not listed follow `SKILL.md` as-is.
 
-## Step 1 — Scope
+## Step 2 — Scope
 
 - The configured key is unscoped ("without scopes", full access) — see
   CLAUDE.md's "Auth design" for why (`user get`'s required scope,
@@ -23,7 +23,7 @@ Steps not listed follow `SKILL.md` as-is.
   jira/bitbucket) — `doctor` only checks `app_config` and a live `api` call,
   see CLAUDE.md.
 
-## Step 2 — API research
+## Step 3 — API research
 
 Docs: `https://developer.atlassian.com/cloud/admin/organization/rest/`
 (use WebFetch/WebSearch — this documentation set has been **confirmed
@@ -45,7 +45,7 @@ the configured `org_id`. Since this API is read-only admin/directory data
 to follow like bitbucket's `RepoGuard`. Ask the user before adding any
 command that would mutate organization state (none planned currently).
 
-## Step 6 — e2e tests
+## Step 7 — e2e tests
 
 No automated e2e suite yet (see CLAUDE.md's "Status"). If a second command
 is added, revisit whether one is warranted — likely a thin `#[ignore]` live

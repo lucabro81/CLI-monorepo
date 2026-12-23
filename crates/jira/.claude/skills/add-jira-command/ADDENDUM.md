@@ -7,9 +7,9 @@ that here, only what's missing for the skill's process).
 
 Section headings below match `SKILL.md`'s step numbers — only steps where
 this crate deviates from or adds to the generic skill are covered here.
-Steps not listed (3-5, 7-9) follow `SKILL.md` as-is.
+Steps not listed (1, 4-6, 8-11) follow `SKILL.md` as-is.
 
-## Step 1 — Scope
+## Step 2 — Scope
 
 - **Permission check**: `jira doctor`'s `permissions` check
   (`commands/doctor.rs`, `PERMISSION_KEYS`) reports a fixed map of booleans
@@ -20,12 +20,12 @@ Steps not listed (3-5, 7-9) follow `SKILL.md` as-is.
   adding it to the Service Account credential in admin.atlassian.com for the
   default identity.
 
-## Step 2 — API research
+## Step 3 — API research
 
 Docs: `https://developer.atlassian.com/cloud/jira/platform/rest/v3/`
 (use WebFetch/WebSearch).
 
-## Step 6 — e2e tests
+## Step 7 — e2e tests
 
 `crates/jira/src/tests/e2e_tests.rs`, each test `#[ignore = "e2e: requires credentials and JIRA_E2E_PROJECT"]`:
 
