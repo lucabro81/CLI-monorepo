@@ -120,6 +120,40 @@ impl BitbucketClient {
         self.post_json(&endpoints::path_branches(workspace, repo_slug, None)?, body)
     }
 
+    /// Returns the branch `name` (its last commit is `target.hash`), as raw JSON.
+    pub fn get_branch(&self, workspace: &str, repo_slug: &str, name: &str) -> Result<serde_json::Value, ClientError> {
+        self.get_json(&endpoints::path_branch(workspace, repo_slug, name)?)
+    }
+
+    /// Returns the tag `name` (its commit is `target.hash`), as raw JSON.
+    pub fn get_tag(&self, workspace: &str, repo_slug: &str, name: &str) -> Result<serde_json::Value, ClientError> {
+        self.get_json(&endpoints::path_tag(workspace, repo_slug, name)?)
+    }
+
+    /// Returns a page of the files and directories in `path` at `revision`, as raw JSON.
+    /// `page` is the opaque cursor from the previous page's `next` URL.
+    pub fn list_source(
+        &self,
+        workspace: &str,
+        repo_slug: &str,
+        revision: &str,
+        path: &str,
+        max_depth: Option<u32>,
+        page: Option<&str>,
+    ) -> Result<serde_json::Value, ClientError> {
+        self.get_json(&endpoints::path_source_listing(workspace, repo_slug, revision, path, max_depth, page)?)
+    }
+
+    /// Returns the metadata of the file or directory `path` at `revision`, as raw JSON.
+    pub fn get_source_meta(&self, workspace: &str, repo_slug: &str, revision: &str, path: &str) -> Result<serde_json::Value, ClientError> {
+        self.get_json(&endpoints::path_source_meta(workspace, repo_slug, revision, path)?)
+    }
+
+    /// Returns the raw bytes of the file `path` at `revision`.
+    pub fn get_source_file(&self, workspace: &str, repo_slug: &str, revision: &str, path: &str) -> Result<Vec<u8>, ClientError> {
+        self.get_bytes(&endpoints::path_source(workspace, repo_slug, revision, path)?)
+    }
+
     /// Returns the effective branching model for `workspace`/`repo_slug`
     /// (configured branch kinds, their prefixes, and enabled state), as raw JSON.
     pub fn get_branching_model(&self, workspace: &str, repo_slug: &str) -> Result<serde_json::Value, ClientError> {
@@ -278,6 +312,12 @@ impl BitbucketClient {
         }
 
         Ok(body)
+    }
+
+    fn get_bytes(&self, path: &str) -> Result<Vec<u8>, ClientError> {
+        let url = format!("{}{path}", self.base_url);
+        let response = Self::success(self.send(|| self.http.get(&url))?)?;
+        Ok(response.bytes().map_err(|e| ClientError::Request(e.to_string()))?.to_vec())
     }
 
     fn delete(&self, path: &str) -> Result<(), ClientError> {

@@ -240,6 +240,55 @@ pub enum RepoCommand {
         #[arg(long)]
         confirm: bool,
     },
+    /// List and read the files of a repository at any branch, tag or commit
+    Source {
+        #[command(subcommand)]
+        command: SourceCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SourceCommand {
+    /// List the files and directories in a repository directory, as JSON
+    ///
+    /// Like `ls`: prints `values`, one entry per file or directory with its
+    /// `path` (from the repository root), `type` and, for files, `size` in
+    /// bytes. Bitbucket's types `commit_file` and `commit_directory` just mean
+    /// file and directory: this does not list commits. Up to 100 entries per
+    /// page. To read a file use `repo source read`.
+    #[command(after_help = "Examples:\n  bitbucket repo source list <workspace>/my-repo --select values.path,values.type,values.size\n  bitbucket repo source list <workspace>/my-repo --path src --revision feature/x --select values.path,values.type\n  bitbucket repo source list <workspace>/my-repo --max-depth 3 --select values.path,next\n  bitbucket repo source list <workspace>/my-repo --max-depth 3 --page 8xhd --select values.path,next")]
+    List {
+        /// Full repository identifier in the form `workspace/repo_slug`
+        repository: String,
+        /// Directory to list, relative to the repository root (default: the root)
+        #[arg(long)]
+        path: Option<String>,
+        /// Version of the repository to look at: a branch, a tag or a commit hash (HEAD = the main branch)
+        #[arg(long, default_value = "HEAD")]
+        revision: String,
+        /// Levels of subdirectories to include, 1 = only the directory itself (default: 1). Too high a value on a big repository makes Bitbucket time out with status 555
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        max_depth: Option<u32>,
+        /// Next page: the value of the `page` parameter in the previous response's `next` URL (an opaque string such as 8xhd, not a number). Repeat the other flags unchanged. No `next` means this was the last page
+        #[arg(long)]
+        page: Option<String>,
+    },
+    /// Print the contents of one text file of a repository
+    ///
+    /// Like `cat`: prints the whole file as is, not JSON, so `--select` and
+    /// `--select-all` have no effect. Check the size first with `repo source
+    /// list` (`values.size`) if the file may be large. A symbolic link prints
+    /// the path it points to. Binary files are refused.
+    #[command(after_help = "Examples:\n  bitbucket repo source read <workspace>/my-repo README.md\n  bitbucket repo source read <workspace>/my-repo src/main.rs --revision feature/x\n  bitbucket repo source read <workspace>/my-repo src/main.rs --revision a1b2c3d")]
+    Read {
+        /// Full repository identifier in the form `workspace/repo_slug`
+        repository: String,
+        /// File to read, relative to the repository root, e.g. src/main.rs
+        path: String,
+        /// Version of the repository to look at: a branch, a tag or a commit hash (HEAD = the main branch)
+        #[arg(long, default_value = "HEAD")]
+        revision: String,
+    },
 }
 
 #[derive(Debug, Subcommand)]

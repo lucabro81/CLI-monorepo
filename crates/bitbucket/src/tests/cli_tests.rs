@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::{AuthCommand, BranchCommand, Cli, Command, PrCommand, RepoCommand, WorkspaceCommand};
+use super::{AuthCommand, BranchCommand, Cli, Command, PrCommand, RepoCommand, SourceCommand, WorkspaceCommand};
 use clap::Parser;
 
 fn user(cli: &Cli) -> Option<&str> {
@@ -1035,4 +1035,85 @@ fn parses_init_user_app() {
         }
         other => panic!("unexpected: {other:?}"),
     }
+}
+
+// --- repo source (#295) ---
+
+fn parse_source(args: &[&str]) -> SourceCommand {
+    let cli = Cli::try_parse_from(["bitbucket", "repo", "source"].iter().chain(args)).expect("should parse");
+    match cli.command {
+        Command::Repo { command: RepoCommand::Source { command } } => command,
+        other => panic!("expected Repo Source, got {other:?}"),
+    }
+}
+
+#[test]
+fn parses_repo_source_list_with_no_optional_flags() {
+    match parse_source(&["list", "ws/my-repo"]) {
+        SourceCommand::List { repository, path, revision, max_depth, page } => {
+            assert_eq!(repository, "ws/my-repo");
+            assert_eq!(path, None);
+            assert_eq!(revision, "HEAD");
+            assert_eq!(max_depth, None);
+            assert_eq!(page, None);
+        }
+        other @ SourceCommand::Read { .. } => panic!("expected List, got {other:?}"),
+    }
+}
+
+#[test]
+fn parses_repo_source_list_with_all_flags() {
+    // --page is Bitbucket's opaque cursor (e.g. `8xhd`), not a number.
+    let args = ["list", "ws/my-repo", "--path", "src/commands", "--revision", "feature/x", "--max-depth", "3", "--page", "8xhd"];
+    match parse_source(&args) {
+        SourceCommand::List { repository, path, revision, max_depth, page } => {
+            assert_eq!(repository, "ws/my-repo");
+            assert_eq!(path.as_deref(), Some("src/commands"));
+            assert_eq!(revision, "feature/x");
+            assert_eq!(max_depth, Some(3));
+            assert_eq!(page.as_deref(), Some("8xhd"));
+        }
+        other @ SourceCommand::Read { .. } => panic!("expected List, got {other:?}"),
+    }
+}
+
+#[test]
+fn repo_source_list_rejects_max_depth_zero() {
+    let result = Cli::try_parse_from(["bitbucket", "repo", "source", "list", "ws/r", "--max-depth", "0"]);
+    assert!(result.is_err(), "max_depth 0 lists nothing and must be refused");
+}
+
+#[test]
+fn parses_repo_source_read_with_default_revision() {
+    match parse_source(&["read", "ws/my-repo", "src/main.rs"]) {
+        SourceCommand::Read { repository, path, revision } => {
+            assert_eq!(repository, "ws/my-repo");
+            assert_eq!(path, "src/main.rs");
+            assert_eq!(revision, "HEAD");
+        }
+        other @ SourceCommand::List { .. } => panic!("expected Read, got {other:?}"),
+    }
+}
+
+#[test]
+fn parses_repo_source_read_with_revision() {
+    match parse_source(&["read", "ws/my-repo", "README.md", "--revision", "a1b2c3d"]) {
+        SourceCommand::Read { path, revision, .. } => {
+            assert_eq!(path, "README.md");
+            assert_eq!(revision, "a1b2c3d");
+        }
+        other @ SourceCommand::List { .. } => panic!("expected Read, got {other:?}"),
+    }
+}
+
+#[test]
+fn repo_source_read_requires_a_path() {
+    let result = Cli::try_parse_from(["bitbucket", "repo", "source", "read", "ws/my-repo"]);
+    assert!(result.is_err(), "read without a file path must be refused");
+}
+
+#[test]
+fn repo_source_rejects_short_flags_and_unknown_subcommands() {
+    assert!(Cli::try_parse_from(["bitbucket", "repo", "source", "list", "ws/r", "-p", "src"]).is_err());
+    assert!(Cli::try_parse_from(["bitbucket", "repo", "source", "get", "ws/r", "a.rs"]).is_err());
 }

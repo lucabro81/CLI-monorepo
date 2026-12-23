@@ -199,3 +199,90 @@ fn plain_slugs_keep_today_s_paths() {
     assert!(requests[1].starts_with("GET /repositories/ws/my-repo/pullrequests?state=OPEN&page=2 "), "got {}", requests[1]);
     assert!(requests[2].starts_with("GET /workspaces/ws/members "), "got {}", requests[2]);
 }
+
+// --- repo source (#295) ---
+
+#[test]
+fn source_listing_of_the_root_ends_with_a_slash_and_asks_100_entries() {
+    // Bitbucket answers 404 for `/src/<rev>` without the trailing slash, and
+    // its default page holds only 10 entries.
+    let (url, server) = mock_server(&[("200 OK", "{}")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    client.list_source("ws", "repo", "HEAD", "", None, None).unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("GET /repositories/ws/repo/src/HEAD/?pagelen=100 "), "got {}", requests[0]);
+}
+
+#[test]
+fn source_listing_keeps_nested_paths_and_encodes_the_cursor() {
+    let (url, server) = mock_server(&[("200 OK", "{}")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    client.list_source("ws", "repo", "a1b2c3d", "/src/my dir//sub/", Some(3), Some("8x&hd")).unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(
+        requests[0].starts_with("GET /repositories/ws/repo/src/a1b2c3d/src/my%20dir/sub/?pagelen=100&max_depth=3&page=8x%26hd "),
+        "got {}",
+        requests[0]
+    );
+}
+
+#[test]
+fn source_meta_and_raw_file_paths() {
+    let (url, server) = mock_server(&[("200 OK", r#"{"type":"commit_file"}"#), ("200 OK", "fn main() {}\n")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let meta = client.get_source_meta("ws", "repo", "HEAD", "src/a?b#c.rs").unwrap();
+    let bytes = client.get_source_file("ws", "repo", "HEAD", "src/main.rs").unwrap();
+
+    let requests = server.join().unwrap();
+    assert_eq!(meta, serde_json::json!({"type": "commit_file"}));
+    assert_eq!(bytes, b"fn main() {}\n");
+    assert!(requests[0].starts_with("GET /repositories/ws/repo/src/HEAD/src/a%3Fb%23c.rs?format=meta "), "got {}", requests[0]);
+    assert!(requests[1].starts_with("GET /repositories/ws/repo/src/HEAD/src/main.rs "), "got {}", requests[1]);
+}
+
+#[test]
+fn source_paths_refuse_dot_dot_before_any_request() {
+    // #286: `..` in a file path must not climb to another endpoint.
+    let (url, server) = mock_server(&[]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let results = [
+        client.get_source_file("ws", "repo", "HEAD", "src/../../../pullrequests").map(|_| ()),
+        client.get_source_meta("ws", "repo", "HEAD", "./x").map(|_| ()),
+        client.list_source("ws", "repo", "..", "", None, None).map(|_| ()),
+    ];
+
+    assert!(server.join().unwrap().is_empty(), "no request may reach the server");
+    for result in results {
+        assert!(matches!(result, Err(ClientError::InvalidPathSegment(_))), "got {result:?}");
+    }
+}
+
+#[test]
+fn source_file_error_status_is_returned() {
+    let (url, server) = mock_server(&[("404 Not Found", r#"{"error":{"message":"No such file or directory: x"}}"#)]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    let err = client.get_source_file("ws", "repo", "HEAD", "x").unwrap_err();
+
+    server.join().unwrap();
+    assert!(matches!(err, ClientError::Status { status: 404, ref body } if body.contains("No such file")), "got {err:?}");
+}
+
+#[test]
+fn branch_and_tag_names_with_a_slash_stay_one_segment() {
+    let (url, server) = mock_server(&[("200 OK", "{}"), ("200 OK", "{}")]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    client.get_branch("ws", "repo", "feature/AGN-1").unwrap();
+    client.get_tag("ws", "repo", "release/1.0").unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("GET /repositories/ws/repo/refs/branches/feature%2FAGN-1 "), "got {}", requests[0]);
+    assert!(requests[1].starts_with("GET /repositories/ws/repo/refs/tags/release%2F1.0 "), "got {}", requests[1]);
+}
