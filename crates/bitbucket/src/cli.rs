@@ -15,7 +15,7 @@ pub struct Cli {
     /// command fails with an error reporting the byte size of the full response and
     /// its top-level field names, so you can retry with an informed --select. A few
     /// commands whose output is always small and fixed-shape (doctor, auth whoami, auth logout,
-    /// repo get/create/delete, pr get/create/approve/unapprove/decline/merge/comment/update-comment,
+    /// repo get/create/delete, pr get/create/update/approve/unapprove/decline/merge/comment/update-comment,
     /// branch create, branch suggest-name) are exempt and print in full
     /// regardless — see that command's own --help.
     /// Example: --select `uuid,display_name`
@@ -269,7 +269,7 @@ pub enum SourceCommand {
         /// Levels of subdirectories to include, 1 = only the directory itself (default: 1). Too high a value on a big repository makes Bitbucket time out with status 555
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         max_depth: Option<u32>,
-        /// Next page: the value of the `page` parameter in the previous response's `next` URL (an opaque string such as 8xhd, not a number). Repeat the other flags unchanged. No `next` means this was the last page
+        /// Next page: the value of the `page` parameter in the previous response's `next` URL (an opaque string such as 8xhd, not a number; decode any %XX in it). Repeat the other flags unchanged. No `next` means this was the last page
         #[arg(long)]
         page: Option<String>,
     },
@@ -278,7 +278,8 @@ pub enum SourceCommand {
     /// Like `cat`: prints the whole file as is, not JSON, so `--select` and
     /// `--select-all` have no effect. Check the size first with `repo source
     /// list` (`values.size`) if the file may be large. A symbolic link prints
-    /// the path it points to. Binary files are refused.
+    /// the path it points to. Binary files (flagged by Bitbucket, or not valid
+    /// UTF-8) are refused.
     #[command(after_help = "Examples:\n  bitbucket repo source read <workspace>/my-repo README.md\n  bitbucket repo source read <workspace>/my-repo src/main.rs --revision feature/x\n  bitbucket repo source read <workspace>/my-repo src/main.rs --revision a1b2c3d")]
     Read {
         /// Full repository identifier in the form `workspace/repo_slug`

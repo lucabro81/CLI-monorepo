@@ -171,14 +171,16 @@ pub enum CliError {
 
     #[error(
         "'{path}' at revision '{revision}' of {repository} is a file, not a directory. \
-        Read it with: bitbucket repo source read {repository} {path} --revision {revision}"
+        Read it with: bitbucket repo source read {repository} {} --revision {}",
+        shell_quote(path), shell_quote(revision)
     )]
     SourcePathIsFile { repository: String, path: String, revision: String },
 
     #[error(
         "'{path}' at revision '{revision}' of {repository} is a directory, not a file. \
-        List it with: bitbucket repo source list {repository} --path {path} --revision {revision} \
-        --select values.path,values.type"
+        List it with: bitbucket repo source list {repository} --path {} --revision {} \
+        --select values.path,values.type",
+        shell_quote(path), shell_quote(revision)
     )]
     SourcePathIsDirectory { repository: String, path: String, revision: String },
 
@@ -189,7 +191,7 @@ pub enum CliError {
     SourceFileIsBinary { repository: String, path: String, size: u64 },
 
     #[error(
-        "no branch or tag named '{revision}' in {repository}, or this identity cannot see the repository. \
+        "no branch, tag or commit '{revision}' in {repository}, or this identity cannot see the repository. \
         List the branches with: bitbucket branch list {repository} --select values.name \
         (or pass a commit hash as --revision)"
     )]
@@ -198,10 +200,21 @@ pub enum CliError {
     #[error(
         "nothing found at '{path}' at revision '{revision}' of {repository}: the path, the revision or the \
         repository does not exist, or this identity cannot see it. Paths are case-sensitive and relative to \
-        the repository root. List what is there with: bitbucket repo source list {repository} --revision {revision} \
-        --select values.path,values.type"
+        the repository root. Check the revision with: bitbucket branch list {repository} --select values.name \
+        and the path by listing the main branch: bitbucket repo source list {repository} --select values.path,values.type"
     )]
     SourcePathNotFound { repository: String, path: String, revision: String },
+}
+
+/// `value` as one shell word for a command suggested in an error: file and
+/// branch names may hold spaces or shell syntax.
+fn shell_quote(value: &str) -> String {
+    let plain = |c: char| c.is_alphanumeric() || "/._-+:@%,=".contains(c);
+    if !value.is_empty() && value.chars().all(plain) {
+        value.to_string()
+    } else {
+        format!("'{}'", value.replace('\'', r"'\''"))
+    }
 }
 
 impl CliError {

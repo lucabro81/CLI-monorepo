@@ -6,6 +6,7 @@ use crate::cli::{RepoCommand, SourceCommand};
 use crate::client::{BitbucketClient, ClientError};
 use crate::auth::Identity;
 use crate::context::{authenticated_client, print_json, split_repository, client_error_to_cli};
+use crate::endpoints;
 use crate::error::CliError;
 
 /// Dispatches a `RepoCommand` variant to the appropriate Bitbucket API call.
@@ -74,6 +75,7 @@ fn list_source(
     page: Option<&str>,
 ) -> Result<Value, CliError> {
     let (workspace, repo_slug) = split_repository(repository)?;
+    check_source_path(workspace, repo_slug, path.unwrap_or_default())?;
     let commit = resolve_revision(client, repository, revision)?;
     if let Some(path) = path {
         // Listing a file returns its raw contents instead of an error, so its
@@ -89,7 +91,22 @@ fn list_source(
     }
     client
         .list_source(workspace, repo_slug, &commit, path.unwrap_or_default(), max_depth, page)
-        .map_err(client_error_to_cli)
+        .map_err(|e| match e {
+            // Without a path nothing was checked yet: only the revision or the
+            // repository can be missing.
+            ClientError::Status { status: 404, .. } if path.is_none() => CliError::RevisionNotFound {
+                repository: repository.to_string(),
+                revision: revision.to_string(),
+            },
+            other => client_error_to_cli(other),
+        })
+}
+
+/// Refuses a path with `.` or `..` before `resolve_revision` sends anything.
+fn check_source_path(workspace: &str, repo_slug: &str, path: &str) -> Result<(), CliError> {
+    endpoints::path_source(workspace, repo_slug, "HEAD", path)
+        .map(|_| ())
+        .map_err(|e| client_error_to_cli(e.into()))
 }
 
 /// The metadata of `path` at `commit`; errors name `revision`, what the caller
@@ -109,6 +126,7 @@ fn source_meta(client: &BitbucketClient, repository: &str, commit: &str, path: &
 /// Returns the text of the file `path` at `revision`.
 fn read_source(client: &BitbucketClient, repository: &str, path: &str, revision: &str) -> Result<String, CliError> {
     let (workspace, repo_slug) = split_repository(repository)?;
+    check_source_path(workspace, repo_slug, path)?;
     let commit = resolve_revision(client, repository, revision)?;
     let meta = source_meta(client, repository, &commit, path, revision)?;
     if meta["type"] == "commit_directory" {

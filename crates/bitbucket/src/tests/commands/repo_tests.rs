@@ -110,7 +110,7 @@ fn a_slash_revision_that_is_neither_branch_nor_tag_is_reported() {
     assert!(matches!(&err, CliError::RevisionNotFound { repository, revision } if repository == "ws/repo" && revision == "feature/gone"));
     assert_eq!(
         err.to_string(),
-        "no branch or tag named 'feature/gone' in ws/repo, or this identity cannot see the repository. \
+        "no branch, tag or commit 'feature/gone' in ws/repo, or this identity cannot see the repository. \
          List the branches with: bitbucket branch list ws/repo --select values.name \
          (or pass a commit hash as --revision)"
     );
@@ -296,8 +296,8 @@ fn a_missing_path_is_explained_because_bitbucket_s_404_is_empty() {
     // "Bitbucket returned status 404: ".
     let expected = "nothing found at 'nope.rs' at revision 'main' of ws/repo: the path, the revision or the \
          repository does not exist, or this identity cannot see it. Paths are case-sensitive and relative to \
-         the repository root. List what is there with: bitbucket repo source list ws/repo --revision main \
-         --select values.path,values.type";
+         the repository root. Check the revision with: bitbucket branch list ws/repo --select values.name \
+         and the path by listing the main branch: bitbucket repo source list ws/repo --select values.path,values.type";
 
     let (url, server) = mock_server(&[("404 Not Found", ""), ("404 Not Found", "")]);
     let read = read_source(&client(&url), "ws/repo", "nope.rs", "main").unwrap_err();
@@ -316,4 +316,79 @@ fn other_metadata_errors_stay_api_errors() {
 
     server.join().unwrap();
     assert!(matches!(&err, CliError::ApiRequestFailed { reason } if reason.contains("403")), "got {err:?}");
+}
+
+#[test]
+fn listing_the_root_at_an_unknown_revision_points_at_branch_list() {
+    // The root is listed without a metadata call, so its 404 needs its own mapping.
+    let (url, server) = mock_server(&[("404 Not Found", r#"{"error":{"message":"Commit not found"}}"#)]);
+
+    let err = list_source(&client(&url), "ws/repo", None, "mian", None, None).unwrap_err();
+
+    server.join().unwrap();
+    assert_eq!(
+        err.to_string(),
+        "no branch, tag or commit 'mian' in ws/repo, or this identity cannot see the repository. \
+         List the branches with: bitbucket branch list ws/repo --select values.name \
+         (or pass a commit hash as --revision)"
+    );
+}
+
+#[test]
+fn other_listing_errors_stay_api_errors() {
+    // 555: --max-depth too high, Bitbucket timed out.
+    let (url, server) = mock_server(&[("555 Timeout", "too deep")]);
+
+    let err = list_source(&client(&url), "ws/repo", None, "HEAD", Some(99), None).unwrap_err();
+
+    server.join().unwrap();
+    assert!(matches!(&err, CliError::ApiRequestFailed { reason } if reason.contains("555")), "got {err:?}");
+}
+
+#[test]
+fn reading_a_file_at_a_slash_branch_uses_the_hash_in_every_source_url() {
+    let (url, server) = mock_server(&[("200 OK", BRANCH), ("200 OK", FILE_META), ("200 OK", "text")]);
+
+    assert_eq!(read_source(&client(&url), "ws/repo", "src/main.rs", "feature/x").unwrap(), "text");
+
+    let requests = server.join().unwrap();
+    let lines: Vec<&str> = requests.iter().map(|r| request_line(r)).collect();
+    assert_eq!(
+        lines,
+        [
+            "GET /repositories/ws/repo/refs/branches/feature%2Fx HTTP/1.1".to_string(),
+            format!("GET /repositories/ws/repo/src/{HASH}/src/main.rs?format=meta HTTP/1.1"),
+            format!("GET /repositories/ws/repo/src/{HASH}/src/main.rs HTTP/1.1"),
+        ]
+    );
+}
+
+#[test]
+fn a_bad_path_is_refused_before_the_revision_lookup() {
+    // The error says "Nothing was sent", so the branch lookup must not run first.
+    let (url, server) = mock_server(&[]);
+
+    let read = read_source(&client(&url), "ws/repo", "../x", "feature/x").unwrap_err();
+    let list = list_source(&client(&url), "ws/repo", Some(".."), "feature/x", None, None).unwrap_err();
+
+    assert!(server.join().unwrap().is_empty());
+    assert!(matches!(read, CliError::InvalidPathSegment { .. }), "got {read:?}");
+    assert!(matches!(list, CliError::InvalidPathSegment { .. }), "got {list:?}");
+}
+
+#[test]
+fn suggested_commands_quote_values_the_shell_would_split_or_run() {
+    // File and branch names come from the repository: they may hold spaces or `$(...)`.
+    let file = CliError::SourcePathIsFile {
+        repository: "ws/repo".to_string(),
+        path: "my dir/it's.md".to_string(),
+        revision: "x;$(id)".to_string(),
+    };
+    assert!(
+        file.to_string().ends_with(r"bitbucket repo source read ws/repo 'my dir/it'\''s.md' --revision 'x;$(id)'"),
+        "got {file}"
+    );
+
+    let empty = CliError::SourcePathIsDirectory { repository: "ws/repo".to_string(), path: String::new(), revision: "HEAD".to_string() };
+    assert!(empty.to_string().contains("--path '' --revision HEAD"), "got {empty}");
 }
