@@ -7,7 +7,7 @@ A Cargo workspace of CLI tools, one per external service, designed to be driven 
 | Crate | Service |
 |-------|---------|
 | [jira](crates/jira/README.md) | Jira Cloud (issues, comments, transitions, links, search, users) |
-| [bitbucket](crates/bitbucket/README.md) | Bitbucket Cloud (PRs, repos) |
+| [bitbucket](crates/bitbucket/README.md) | Bitbucket Cloud (PRs, repos, commits) |
 | [google-chat](crates/google-chat/README.md) | Google Chat (Workspace) |
 | [atlassian-admin](crates/atlassian-admin/README.md) | Atlassian Organization Admin API (account_id → email/profile lookup) |
 | [confluence](crates/confluence/README.md) | Confluence Cloud (pages, their hierarchy and comments, spaces, templates, CQL search) |

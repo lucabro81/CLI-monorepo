@@ -34,6 +34,9 @@ CLI for Bitbucket Cloud, designed to be driven by an LLM agent (output is JSON, 
   - [`bitbucket branch list <workspace>/<repo_slug>`](#bitbucket-branch-list-workspacerepo_slug)
   - [`bitbucket branch create <workspace>/<repo_slug> <name>`](#bitbucket-branch-create-workspacerepo_slug-name)
   - [`bitbucket branch suggest-name --issue-key <KEY> --issue-type <TYPE> --issue-summary <SUMMARY>`](#bitbucket-branch-suggest-name---issue-key-key---issue-type-type---issue-summary-summary)
+  - [`bitbucket commit list <workspace>/<repo_slug>`](#bitbucket-commit-list-workspacerepo_slug)
+  - [`bitbucket commit changed-files <workspace>/<repo_slug> <commit>`](#bitbucket-commit-changed-files-workspacerepo_slug-commit)
+  - [`bitbucket commit diff <workspace>/<repo_slug> <commit>`](#bitbucket-commit-diff-workspacerepo_slug-commit)
   - [`bitbucket workspace members <workspace>`](#bitbucket-workspace-members-workspace)
   - [`--select <PATHS>` / `--select-all` (global flags)](#--select-paths----select-all-global-flags)
 - [Testing](#testing)
@@ -41,7 +44,7 @@ CLI for Bitbucket Cloud, designed to be driven by an LLM agent (output is JSON, 
 
 ## Status
 
-`init`, `doctor`, `auth login`/`auth whoami`/`auth logout`, `repo get`, `repo list`, `repo create`, `repo delete`, `repo source list`, `repo source read`, `pr get`, `pr list`, `pr create`, `pr update`, `pr comment`, `pr list-comments`, `pr update-comment`, `pr approve`, `pr unapprove`, `pr decline`, `pr merge`, `pr diff`, `branch list`, `branch create`, `branch suggest-name`, `workspace members` implemented. See [CLAUDE.md](CLAUDE.md) for architecture and the planned command list.
+`init`, `doctor`, `auth login`/`auth whoami`/`auth logout`, `repo get`, `repo list`, `repo create`, `repo delete`, `repo source list`, `repo source read`, `pr get`, `pr list`, `pr create`, `pr update`, `pr comment`, `pr list-comments`, `pr update-comment`, `pr approve`, `pr unapprove`, `pr decline`, `pr merge`, `pr diff`, `branch list`, `branch create`, `branch suggest-name`, `commit list`, `commit changed-files`, `commit diff`, `workspace members` implemented. See [CLAUDE.md](CLAUDE.md) for architecture and the planned command list.
 
 ## Setup
 
@@ -492,6 +495,55 @@ cargo run -p bitbucket -- branch suggest-name --issue-key SBF-19 --issue-type Ta
 
 No auth/scope required unless `--repository` is used, in which case it requires the `repository` (read) scope (same as `branch list`).
 
+### `bitbucket commit list <workspace>/<repo_slug>`
+
+Lists the commits of a branch, tag or commit, newest first (like `git log`).
+
+```sh
+cargo run -p bitbucket -- commit list <workspace>/my-repo --select values.hash,values.date,values.author.raw,values.summary.raw,next
+cargo run -p bitbucket -- commit list <workspace>/my-repo --revision feature/x --path src/main.rs --select values.hash,values.summary.raw,next
+cargo run -p bitbucket -- commit list <workspace>/my-repo --page 2 --select values.hash,values.summary.raw,next
+```
+
+**Flags:**
+- `--revision <REVISION>` — where the history starts: a branch, tag or commit hash (default: `HEAD`, the main branch)
+- `--path <PATH>` — only commits that changed this file or directory, relative to the repository root. An empty `values` means no commit did, or the path is mistyped: Bitbucket does not report an unknown path
+- `--page <N>` — page number to fetch, starting at 1. Keep the other flags unchanged
+
+30 commits per page; no `next` in the response means it was the last one. `--select` or `--select-all` is required, and since each commit is about 3 KB of JSON, a full page exceeds the `--select-all` cap: use `--select`. Requires the `repository` scope.
+
+### `bitbucket commit changed-files <workspace>/<repo_slug> <commit>`
+
+Lists the files one commit changed, without the diff: `status` (`added`, `modified`, `removed` or `renamed`, among others), `lines_added`, `lines_removed`, `old.path` and `new.path` (`old` is null for an added file, `new` for a removed one).
+
+```sh
+cargo run -p bitbucket -- commit changed-files <workspace>/my-repo a1b2c3d --select values.status,values.old.path,values.new.path,next
+cargo run -p bitbucket -- commit changed-files <workspace>/my-repo a1b2c3d --page 2 --select values.new.path,values.lines_added,values.lines_removed,next
+```
+
+`<commit>` is a commit hash, full or short. A branch or tag name works too but means its last commit only, not the whole branch. A range (`A..B`) is an error: Bitbucket would read it in the opposite order to git. The commit is compared with its first parent, so a merge commit shows everything the merge brought in.
+
+**Flags:**
+- `--page <N>` — page number to fetch, starting at 1 (up to 500 files per page)
+
+`--select` or `--select-all` is required. Requires the `repository` scope.
+
+### `bitbucket commit diff <workspace>/<repo_slug> <commit>`
+
+Prints the raw unified diff of one commit as plain text (not JSON — `--select` has no effect). `<commit>` works as in `commit changed-files`.
+
+```sh
+cargo run -p bitbucket -- commit diff <workspace>/my-repo a1b2c3d
+cargo run -p bitbucket -- commit diff <workspace>/my-repo a1b2c3d --path src/main.rs
+cargo run -p bitbucket -- commit diff <workspace>/my-repo a1b2c3d --context 10
+```
+
+**Flags:**
+- `--context <N>` — number of unchanged context lines around each change. If omitted, Bitbucket uses its default
+- `--path <PATH>` — restrict the diff to a single file path. Empty output means the commit did not change that file, or the path is mistyped
+
+There is no size cap: if the commit may be large, check it with `commit changed-files` first. Requires the `repository` scope.
+
 ### `bitbucket workspace members <workspace>`
 
 Lists the members of a workspace, paginated (`GET /2.0/workspaces/{workspace}/members`). This is how to resolve a person to the `uuid` that `pr create --reviewers` and `pr update --reviewers` need: each entry's `user.uuid` (curly braces included) goes straight into `--reviewers`.
@@ -513,9 +565,9 @@ Requires the `account` scope.
 
 All commands that return JSON support a `--select` flag for client-side field projection. Pass a comma-separated list of dot-notation paths; only those paths are included in the output.
 
-**`--select` is mandatory on list commands** (`repo list`, `pr list`, `pr list-comments`, `branch list`, `workspace members`, `repo source list`): their responses are paginated collections that can be large. Omitting both `--select` and `--select-all` fails with an error giving the response's byte size and top-level field names, instead of printing it. `--select-all` is the explicit opt-out that prints the whole response, but a response over 30000 bytes (pretty-printed) is still refused, so narrow it with `--select` instead.
+**`--select` is mandatory on list commands** (`repo list`, `pr list`, `pr list-comments`, `branch list`, `workspace members`, `repo source list`, `commit list`, `commit changed-files`): their responses are paginated collections that can be large. Omitting both `--select` and `--select-all` fails with an error giving the response's byte size and top-level field names, instead of printing it. `--select-all` is the explicit opt-out that prints the whole response, but a response over 30000 bytes (pretty-printed) is still refused, so narrow it with `--select` instead.
 
-Every other JSON command (`doctor`, `auth whoami`, `auth logout`, `repo get`/`create`/`delete`, `pr get`/`create`/`update`/`comment`/`update-comment`/`approve`/`unapprove`/`decline`/`merge`, `branch create`, `branch suggest-name`) returns a single object that stays small. It prints in full when `--select` is omitted, and `--select` still narrows it. The same 30000-byte cap applies. `pr diff` and `repo source read` print raw text, not JSON, so `--select` has no effect on them.
+Every other JSON command (`doctor`, `auth whoami`, `auth logout`, `repo get`/`create`/`delete`, `pr get`/`create`/`update`/`comment`/`update-comment`/`approve`/`unapprove`/`decline`/`merge`, `branch create`, `branch suggest-name`) returns a single object that stays small. It prints in full when `--select` is omitted, and `--select` still narrows it. The same 30000-byte cap applies. `pr diff`, `commit diff` and `repo source read` print raw text, not JSON, so `--select` has no effect on them.
 
 ```sh
 # only the fields you care about from a repo
