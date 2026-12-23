@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use super::{ClientError, BitbucketClient};
 use crate::auth::Credentials;
+use crate::endpoints::Changes;
 use crate::error::CliError;
 use crate::test_support::mock_server;
 
@@ -295,8 +296,8 @@ fn commit_paths_without_options() {
     let (client, _) = client(&url, Ok("unused"));
 
     let commits = client.list_commits("ws", "repo", "HEAD", None, None).unwrap();
-    client.list_commit_changed_files("ws", "repo", "a1b2c3d", None).unwrap();
-    let diff = client.get_commit_diff("ws", "repo", "a1b2c3d", None, None).unwrap();
+    client.list_commit_changed_files("ws", "repo", Changes::OfCommit("a1b2c3d"), None).unwrap();
+    let diff = client.get_commit_diff("ws", "repo", Changes::OfCommit("a1b2c3d"), None, None).unwrap();
 
     let requests = server.join().unwrap();
     assert_eq!(commits, serde_json::json!({"values": []}));
@@ -312,8 +313,8 @@ fn commit_paths_encode_the_revision_and_the_options() {
     let (client, _) = client(&url, Ok("unused"));
 
     client.list_commits("ws", "repo", "feature/x?y", Some("src/a&b.rs"), Some(2)).unwrap();
-    client.list_commit_changed_files("ws", "repo", "feature/x", Some(3)).unwrap();
-    client.get_commit_diff("ws", "repo", "feature/x", Some(0), Some("src/a&b.rs#x")).unwrap();
+    client.list_commit_changed_files("ws", "repo", Changes::OfCommit("feature/x"), Some(3)).unwrap();
+    client.get_commit_diff("ws", "repo", Changes::OfCommit("feature/x"), Some(0), Some("src/a&b.rs#x")).unwrap();
 
     let requests = server.join().unwrap();
     assert!(
@@ -336,12 +337,67 @@ fn commit_revisions_refuse_dot_dot_before_any_request() {
 
     let results = [
         client.list_commits("ws", "repo", "..", None, None).map(|_| ()),
-        client.list_commit_changed_files("ws", "repo", ".", None).map(|_| ()),
-        client.get_commit_diff("ws", "repo", "", None, None).map(|_| ()),
+        client.list_commit_changed_files("ws", "repo", Changes::OfCommit("."), None).map(|_| ()),
+        client.get_commit_diff("ws", "repo", Changes::OfCommit(""), None, None).map(|_| ()),
     ];
 
     assert!(server.join().unwrap().is_empty(), "no request may reach the server");
     for result in results {
         assert!(matches!(result, Err(ClientError::InvalidPathSegment(_))), "got {result:?}");
     }
+}
+
+// --- commit --from/--to (#301) ---
+
+#[test]
+fn comparing_puts_to_first_and_asks_for_the_two_states() {
+    // Bitbucket's spec is the opposite of git's: `<to>..<from>` is what turns
+    // `from` into `to`. Without `topic=false` it would answer as a pull
+    // request does, leaving out what only `from` has.
+    let (url, server) = mock_server(&[("200 OK", "{}"), ("200 OK", "")]);
+    let (client, _) = client(&url, Ok("unused"));
+    let changes = Changes::Between { from: "release/1.0", to: "feature/x?y", only_changes_of_to: false };
+
+    client.list_commit_changed_files("ws", "repo", changes, Some(2)).unwrap();
+    client.get_commit_diff("ws", "repo", changes, Some(0), Some("src/a&b.rs")).unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(
+        requests[0].starts_with("GET /repositories/ws/repo/diffstat/feature%2Fx%3Fy..release%2F1.0?topic=false&page=2 "),
+        "got {}",
+        requests[0]
+    );
+    assert!(
+        requests[1].starts_with("GET /repositories/ws/repo/diff/feature%2Fx%3Fy..release%2F1.0?topic=false&context=0&path=src%2Fa%26b.rs "),
+        "got {}",
+        requests[1]
+    );
+}
+
+#[test]
+fn comparing_only_changes_of_to_asks_for_the_pull_request_view() {
+    let (url, server) = mock_server(&[("200 OK", "{}"), ("200 OK", "")]);
+    let (client, _) = client(&url, Ok("unused"));
+    let changes = Changes::Between { from: "main", to: "dev", only_changes_of_to: true };
+
+    client.list_commit_changed_files("ws", "repo", changes, None).unwrap();
+    client.get_commit_diff("ws", "repo", changes, None, None).unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("GET /repositories/ws/repo/diffstat/dev..main?topic=true "), "got {}", requests[0]);
+    assert!(requests[1].starts_with("GET /repositories/ws/repo/diff/dev..main?topic=true "), "got {}", requests[1]);
+}
+
+#[test]
+fn compared_revisions_refuse_dot_segments_before_any_request() {
+    let (url, server) = mock_server(&[]);
+    let (client, _) = client(&url, Ok("unused"));
+
+    for (from, to) in [(".", "main"), ("main", "."), ("", "main"), ("main", "..")] {
+        let changes = Changes::Between { from, to, only_changes_of_to: false };
+        let result = client.get_commit_diff("ws", "repo", changes, None, None);
+        assert!(matches!(result, Err(ClientError::InvalidPathSegment(_))), "got {result:?}");
+    }
+
+    assert!(server.join().unwrap().is_empty(), "no request may reach the server");
 }

@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::{AuthCommand, BranchCommand, Cli, Command, CommitCommand, PrCommand, RepoCommand, SourceCommand, WorkspaceCommand};
+use super::{AuthCommand, BranchCommand, Cli, Command, CommitCommand, CommitSelection, PrCommand, RepoCommand, SourceCommand, WorkspaceCommand};
 use clap::Parser;
 
 fn user(cli: &Cli) -> Option<&str> {
@@ -1120,6 +1120,10 @@ fn repo_source_rejects_short_flags_and_unknown_subcommands() {
 
 // --- commit (#297) ---
 
+fn one_commit(commit: &str) -> CommitSelection {
+    CommitSelection { commit: Some(commit.to_string()), from: None, to: None, only_changes_of_to: false }
+}
+
 #[test]
 fn parses_commit_list_with_no_optional_flags() {
     let cli = Cli::try_parse_from(["bitbucket", "commit", "list", "ws/my-repo"]).expect("should parse");
@@ -1159,9 +1163,9 @@ fn parses_commit_changed_files() {
         .expect("should parse");
 
     match cli.command {
-        Command::Commit { command: CommitCommand::ChangedFiles { repository, commit, page } } => {
+        Command::Commit { command: CommitCommand::ChangedFiles { repository, selection, page } } => {
             assert_eq!(repository, "ws/my-repo");
-            assert_eq!(commit, "a1b2c3d");
+            assert_eq!(selection, one_commit("a1b2c3d"));
             assert_eq!(page, Some(3));
         }
         other => panic!("expected Commit ChangedFiles, got {other:?}"),
@@ -1173,9 +1177,9 @@ fn parses_commit_diff_with_no_optional_flags() {
     let cli = Cli::try_parse_from(["bitbucket", "commit", "diff", "ws/my-repo", "a1b2c3d"]).expect("should parse");
 
     match cli.command {
-        Command::Commit { command: CommitCommand::Diff { repository, commit, context, path } } => {
+        Command::Commit { command: CommitCommand::Diff { repository, selection, context, path } } => {
             assert_eq!(repository, "ws/my-repo");
-            assert_eq!(commit, "a1b2c3d");
+            assert_eq!(selection, one_commit("a1b2c3d"));
             assert_eq!(context, None);
             assert_eq!(path, None);
         }
@@ -1216,5 +1220,80 @@ fn commit_commands_refuse_missing_or_malformed_arguments() {
         vec!["bitbucket", "commit", "diff", "ws/my-repo", "a1b2c3d", "--path", ""],
     ] {
         assert!(Cli::try_parse_from(&args).is_err(), "should be refused: {args:?}");
+    }
+}
+
+#[test]
+fn parses_a_comparison_on_both_commands() {
+    let between = |only_changes_of_to| CommitSelection {
+        commit: None,
+        from: Some("main".to_string()),
+        to: Some("feature/x".to_string()),
+        only_changes_of_to,
+    };
+
+    let diff = Cli::try_parse_from(["bitbucket", "commit", "diff", "ws/my-repo", "--from", "main", "--to", "feature/x"])
+        .expect("should parse");
+    let files = Cli::try_parse_from([
+        "bitbucket", "commit", "changed-files", "ws/my-repo", "--from", "main", "--to", "feature/x", "--only-changes-of-to",
+    ])
+    .expect("should parse");
+
+    match diff.command {
+        Command::Commit { command: CommitCommand::Diff { selection, .. } } => assert_eq!(selection, between(false)),
+        other => panic!("expected Commit Diff, got {other:?}"),
+    }
+    match files.command {
+        Command::Commit { command: CommitCommand::ChangedFiles { selection, .. } } => assert_eq!(selection, between(true)),
+        other => panic!("expected Commit ChangedFiles, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_incomplete_or_ambiguous_comparison_is_refused() {
+    use clap::error::ErrorKind::{ArgumentConflict, InvalidValue, MissingRequiredArgument};
+
+    for command in ["diff", "changed-files"] {
+        for (args, kind) in [
+            (vec!["--from", "main"], MissingRequiredArgument),
+            (vec!["--to", "dev"], MissingRequiredArgument),
+            (vec!["--from", "main", "--only-changes-of-to"], MissingRequiredArgument),
+            (vec!["--to", "dev", "--only-changes-of-to"], MissingRequiredArgument),
+            (vec!["a1b2c3d", "--from", "main", "--to", "dev"], ArgumentConflict),
+            (vec!["a1b2c3d", "--from", "main"], ArgumentConflict),
+            (vec!["a1b2c3d", "--to", "dev"], ArgumentConflict),
+            (vec!["a1b2c3d", "--only-changes-of-to"], ArgumentConflict),
+            (vec!["--from", "", "--to", "dev"], InvalidValue),
+            (vec!["--from", "main", "--to", ""], InvalidValue),
+        ] {
+            let all = [vec!["bitbucket", "commit", command, "ws/my-repo"], args].concat();
+            assert_eq!(Cli::try_parse_from(&all).unwrap_err().kind(), kind, "for {all:?}");
+        }
+    }
+}
+
+#[test]
+fn missing_commit_arguments_name_only_forms_that_work() {
+    // Regression guard: without arguments the error named only <COMMIT>, and
+    // --only-changes-of-to alone asked for <COMMIT> too, which it conflicts with.
+    for command in ["diff", "changed-files"] {
+        let neither = Cli::try_parse_from(["bitbucket", "commit", command, "ws/my-repo"]).unwrap_err().to_string();
+        let flag_alone = Cli::try_parse_from(["bitbucket", "commit", command, "ws/my-repo", "--only-changes-of-to"])
+            .unwrap_err()
+            .to_string();
+
+        // Both forms, with the repository first: clap's own usage line put it last.
+        let usage = format!(
+            "Usage: bitbucket commit {command} [OPTIONS] <REPOSITORY> <COMMIT>\n       \
+             bitbucket commit {command} [OPTIONS] <REPOSITORY> --from <REVISION> --to <REVISION> [--only-changes-of-to]\n"
+        );
+        assert!(neither.contains(&usage), "got {neither}");
+        // --to or --only-changes-of-to alone would be refused, so neither is offered.
+        let (missing, _) = neither.split_once("Usage:").unwrap();
+        assert!(missing.contains("<COMMIT>") && !missing.contains("--"), "got {missing}");
+        assert!(flag_alone.contains(&usage), "got {flag_alone}");
+        let (missing, _) = flag_alone.split_once("Usage:").unwrap();
+        assert!(missing.contains("--from <REVISION>") && missing.contains("--to <REVISION>"), "got {missing}");
+        assert!(!missing.contains("COMMIT"), "got {missing}");
     }
 }

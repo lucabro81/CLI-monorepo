@@ -163,17 +163,45 @@ pub fn path_commits(workspace: &str, repo_slug: &str, revision: &str, path: Opti
     Ok(with_query(format!("{}/commits/{}", repository_base(workspace, repo_slug)?, encode(revision)?), &params))
 }
 
-/// The files `commit` changed compared with its first parent, optionally paginated.
-pub fn path_commit_diffstat(workspace: &str, repo_slug: &str, commit: &str, page: Option<u32>) -> Result<String, InvalidSegment> {
-    let base = format!("{}/diffstat/{}", repository_base(workspace, repo_slug)?, encode(commit)?);
-    Ok(with_query(base, &page.map(|page| format!("page={page}")).into_iter().collect::<Vec<_>>()))
+/// Which changes `commit diff` and `commit changed-files` show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Changes<'a> {
+    /// What one commit changed, compared with its first parent.
+    OfCommit(&'a str),
+    /// What turns `from` into `to`; with `only_changes_of_to`, only what `to`
+    /// changed since it split from `from`, as a pull request shows.
+    Between { from: &'a str, to: &'a str, only_changes_of_to: bool },
 }
 
-/// The raw unified diff of `commit` against its first parent, optionally with a
-/// number of context lines and/or restricted to a single file path.
-pub fn path_commit_diff(workspace: &str, repo_slug: &str, commit: &str, context: Option<u32>, path: Option<&str>) -> Result<String, InvalidSegment> {
-    let base = format!("{}/diff/{}", repository_base(workspace, repo_slug)?, encode(commit)?);
-    Ok(with_query(base, &diff_params(context, path)))
+impl Changes<'_> {
+    /// The `{spec}` path segment and the query parameters that go with it.
+    ///
+    /// Bitbucket's order is the opposite of git's: `<to>..<from>` is what turns
+    /// `from` into `to`. `topic` is always sent, since its default (`true`) is
+    /// the pull request view.
+    fn spec(self) -> Result<(String, Vec<String>), InvalidSegment> {
+        match self {
+            Self::OfCommit(commit) => Ok((encode(commit)?, Vec::new())),
+            Self::Between { from, to, only_changes_of_to } => {
+                Ok((format!("{}..{}", encode(to)?, encode(from)?), vec![format!("topic={only_changes_of_to}")]))
+            }
+        }
+    }
+}
+
+/// The files that `changes` touches, optionally paginated.
+pub fn path_commit_diffstat(workspace: &str, repo_slug: &str, changes: Changes<'_>, page: Option<u32>) -> Result<String, InvalidSegment> {
+    let (spec, mut params) = changes.spec()?;
+    params.extend(page.map(|page| format!("page={page}")));
+    Ok(with_query(format!("{}/diffstat/{spec}", repository_base(workspace, repo_slug)?), &params))
+}
+
+/// The raw unified diff of `changes`, optionally with a number of context lines
+/// and/or restricted to a single file path.
+pub fn path_commit_diff(workspace: &str, repo_slug: &str, changes: Changes<'_>, context: Option<u32>, path: Option<&str>) -> Result<String, InvalidSegment> {
+    let (spec, mut params) = changes.spec()?;
+    params.extend(diff_params(context, path));
+    Ok(with_query(format!("{}/diff/{spec}", repository_base(workspace, repo_slug)?), &params))
 }
 
 /// The effective branching model configured for a repository.

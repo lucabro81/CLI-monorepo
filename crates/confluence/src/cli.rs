@@ -45,7 +45,7 @@ pub struct Cli {
     /// selects which identity to set up, log in, check or remove.
     /// A command that fails because this identity needs a new login (nothing
     /// stored, or the person's refresh token refused) exits with code 3; any
-    /// other error exits with 1.
+    /// other error exits with 1, or 2 for invalid arguments.
     #[arg(long, global = true, value_name = "USER_ID", value_parser = UserId::parse)]
     pub user: Option<UserId>,
 

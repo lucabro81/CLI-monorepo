@@ -35,8 +35,8 @@ CLI for Bitbucket Cloud, designed to be driven by an LLM agent (output is JSON, 
   - [`bitbucket branch create <workspace>/<repo_slug> <name>`](#bitbucket-branch-create-workspacerepo_slug-name)
   - [`bitbucket branch suggest-name --issue-key <KEY> --issue-type <TYPE> --issue-summary <SUMMARY>`](#bitbucket-branch-suggest-name---issue-key-key---issue-type-type---issue-summary-summary)
   - [`bitbucket commit list <workspace>/<repo_slug>`](#bitbucket-commit-list-workspacerepo_slug)
-  - [`bitbucket commit changed-files <workspace>/<repo_slug> <commit>`](#bitbucket-commit-changed-files-workspacerepo_slug-commit)
-  - [`bitbucket commit diff <workspace>/<repo_slug> <commit>`](#bitbucket-commit-diff-workspacerepo_slug-commit)
+  - [`bitbucket commit changed-files <workspace>/<repo_slug>`](#bitbucket-commit-changed-files-workspacerepo_slug)
+  - [`bitbucket commit diff <workspace>/<repo_slug>`](#bitbucket-commit-diff-workspacerepo_slug)
   - [`bitbucket workspace members <workspace>`](#bitbucket-workspace-members-workspace)
   - [`--select <PATHS>` / `--select-all` (global flags)](#--select-paths----select-all-global-flags)
 - [Testing](#testing)
@@ -512,37 +512,49 @@ cargo run -p bitbucket -- commit list <workspace>/my-repo --page 2 --select valu
 
 30 commits per page; no `next` in the response means it was the last one. `--select` or `--select-all` is required, and since each commit is about 3 KB of JSON, a full page exceeds the `--select-all` cap: use `--select`. Requires the `repository` scope.
 
-### `bitbucket commit changed-files <workspace>/<repo_slug> <commit>`
+### `bitbucket commit changed-files <workspace>/<repo_slug>`
 
-Lists the files one commit changed, without the diff: `status` (`added`, `modified`, `removed` or `renamed`, among others), `lines_added`, `lines_removed`, `old.path` and `new.path` (`old` is null for an added file, `new` for a removed one).
+Lists the files changed by one commit, or between two revisions, without the diff: `status` (`added`, `modified`, `removed` or `renamed`, among others), `lines_added`, `lines_removed`, `old.path` and `new.path` (`old` is null for an added file, `new` for a removed one).
 
 ```sh
+# what one commit changed
 cargo run -p bitbucket -- commit changed-files <workspace>/my-repo a1b2c3d --select values.status,values.old.path,values.new.path,next
-cargo run -p bitbucket -- commit changed-files <workspace>/my-repo a1b2c3d --page 2 --select values.new.path,values.lines_added,values.lines_removed,next
+# what changed from a tag to main
+cargo run -p bitbucket -- commit changed-files <workspace>/my-repo --from v1.0 --to main --select values.status,values.new.path,values.lines_added,values.lines_removed,next
+# the work done on a branch, as a pull request would show it
+cargo run -p bitbucket -- commit changed-files <workspace>/my-repo --from main --to feature/x --only-changes-of-to --select values.status,values.new.path,next
 ```
 
-`<commit>` is a commit hash, full or short. A branch or tag name works too but means its last commit only, not the whole branch. A range (`A..B`) is an error: Bitbucket would read it in the opposite order to git. The commit is compared with its first parent, so a merge commit shows everything the merge brought in.
+Pass either a commit or `--from` with `--to`, not both:
+- `<COMMIT>` — a commit hash, full or short. A branch or tag name works too but means its last commit only, not the whole branch: for that use `--from <base> --to <branch> --only-changes-of-to`. The commit is compared with its first parent, so a merge commit shows everything the merge brought in
+- `--from <REVISION>` / `--to <REVISION>` — two branches, tags or commit hashes, compared as they are: what only `--to` has is added, what only `--from` has is removed
+- `--only-changes-of-to` — with `--from` and `--to`, show only what `--to` changed since it split from `--from`. Without it, commits made on `--from` in the meantime appear reversed. An empty result means `--to` has no changes of its own, e.g. it is already merged
 
-**Flags:**
-- `--page <N>` — page number to fetch, starting at 1 (up to 500 files per page)
+Git's `A..B` form is an error: Bitbucket would read it in the opposite order.
+
+**Other flags:**
+- `--page <N>` — page number to fetch, starting at 1 (up to 500 files per page). Keep the other flags unchanged
 
 `--select` or `--select-all` is required. Requires the `repository` scope.
 
-### `bitbucket commit diff <workspace>/<repo_slug> <commit>`
+### `bitbucket commit diff <workspace>/<repo_slug>`
 
-Prints the raw unified diff of one commit as plain text (not JSON — `--select` has no effect). `<commit>` works as in `commit changed-files`.
+Prints the raw unified diff of one commit, or between two revisions, as plain text (not JSON — `--select` has no effect).
 
 ```sh
 cargo run -p bitbucket -- commit diff <workspace>/my-repo a1b2c3d
-cargo run -p bitbucket -- commit diff <workspace>/my-repo a1b2c3d --path src/main.rs
-cargo run -p bitbucket -- commit diff <workspace>/my-repo a1b2c3d --context 10
+cargo run -p bitbucket -- commit diff <workspace>/my-repo a1b2c3d --path src/main.rs --context 10
+cargo run -p bitbucket -- commit diff <workspace>/my-repo --from v1.0 --to main
+cargo run -p bitbucket -- commit diff <workspace>/my-repo --from main --to feature/x --only-changes-of-to
 ```
 
-**Flags:**
-- `--context <N>` — number of unchanged context lines around each change. If omitted, Bitbucket uses its default
-- `--path <PATH>` — restrict the diff to a single file path. Empty output means the commit did not change that file, or the path is mistyped
+`<COMMIT>`, `--from`, `--to` and `--only-changes-of-to` work as in `commit changed-files`.
 
-There is no size cap: if the commit may be large, check it with `commit changed-files` first. Requires the `repository` scope.
+**Other flags:**
+- `--context <N>` — number of unchanged context lines around each change. If omitted, Bitbucket uses its default
+- `--path <PATH>` — restrict the diff to a single file path. Empty output means that file did not change, or the path is mistyped
+
+There is no size cap: if the diff may be large, check it with `commit changed-files` first. Requires the `repository` scope.
 
 ### `bitbucket workspace members <workspace>`
 
@@ -567,7 +579,7 @@ All commands that return JSON support a `--select` flag for client-side field pr
 
 **`--select` is mandatory on list commands** (`repo list`, `pr list`, `pr list-comments`, `branch list`, `workspace members`, `repo source list`, `commit list`, `commit changed-files`): their responses are paginated collections that can be large. Omitting both `--select` and `--select-all` fails with an error giving the response's byte size and top-level field names, instead of printing it. `--select-all` is the explicit opt-out that prints the whole response, but a response over 30000 bytes (pretty-printed) is still refused, so narrow it with `--select` instead.
 
-Every other JSON command (`doctor`, `auth whoami`, `auth logout`, `repo get`/`create`/`delete`, `pr get`/`create`/`update`/`comment`/`update-comment`/`approve`/`unapprove`/`decline`/`merge`, `branch create`, `branch suggest-name`) returns a single object that stays small. It prints in full when `--select` is omitted, and `--select` still narrows it. The same 30000-byte cap applies. `pr diff`, `commit diff` and `repo source read` print raw text, not JSON, so `--select` has no effect on them.
+Every other JSON command (`doctor`, `auth login --remote`/`--code`, `auth whoami`, `auth logout`, `repo get`/`create`/`delete`, `pr get`/`create`/`update`/`comment`/`update-comment`/`approve`/`unapprove`/`decline`/`merge`, `branch create`, `branch suggest-name`) returns a single object that stays small. It prints in full when `--select` is omitted, and `--select` still narrows it. The same 30000-byte cap applies. `pr diff`, `commit diff` and `repo source read` print raw text, not JSON, so `--select` has no effect on them.
 
 ```sh
 # only the fields you care about from a repo
