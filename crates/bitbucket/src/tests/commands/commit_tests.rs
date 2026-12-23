@@ -2,9 +2,11 @@
 
 use serde_json::json;
 
-use super::{changed_files, commit_diff, list_commits};
+use super::{changed_files, changes, commit_diff, list_commits};
 use crate::auth::Credentials;
 use crate::client::BitbucketClient;
+use crate::cli::CommitSelection;
+use crate::endpoints::Changes;
 use crate::error::CliError;
 use crate::test_support::mock_server;
 
@@ -23,8 +25,8 @@ fn every_command_passes_its_arguments_and_returns_the_answer() {
     let client = client(&url);
 
     let commits = list_commits(&client, "ws/repo", "feature/x", Some("src"), Some(2)).unwrap();
-    let files = changed_files(&client, "ws/repo", "abc", Some(4)).unwrap();
-    let diff = commit_diff(&client, "ws/repo", "abc", Some(1), Some("x")).unwrap();
+    let files = changed_files(&client, "ws/repo", Changes::OfCommit("abc"), Some(4)).unwrap();
+    let diff = commit_diff(&client, "ws/repo", Changes::OfCommit("abc"), Some(1), Some("x")).unwrap();
 
     let requests = server.join().unwrap();
     assert_eq!(commits, json!({"values": [{"hash": "abc"}]}));
@@ -44,8 +46,8 @@ fn a_404_names_the_revision_and_hides_bitbuckets_body() {
 
     let errors = [
         list_commits(&client, "ws/repo", "gone", None, None).unwrap_err(),
-        changed_files(&client, "ws/repo", "gone", None).unwrap_err(),
-        commit_diff(&client, "ws/repo", "gone", None, None).unwrap_err(),
+        changed_files(&client, "ws/repo", Changes::OfCommit("gone"), None).unwrap_err(),
+        commit_diff(&client, "ws/repo", Changes::OfCommit("gone"), None, None).unwrap_err(),
     ];
 
     server.join().unwrap();
@@ -65,8 +67,8 @@ fn other_statuses_are_reported_as_they_are() {
 
     let errors = [
         list_commits(&client, "ws/repo", "HEAD", None, None).unwrap_err(),
-        changed_files(&client, "ws/repo", "HEAD", None).unwrap_err(),
-        commit_diff(&client, "ws/repo", "HEAD", None, None).unwrap_err(),
+        changed_files(&client, "ws/repo", Changes::OfCommit("HEAD"), None).unwrap_err(),
+        commit_diff(&client, "ws/repo", Changes::OfCommit("HEAD"), None, None).unwrap_err(),
     ];
 
     server.join().unwrap();
@@ -84,8 +86,8 @@ fn a_range_is_refused_before_any_request() {
 
     for range in ["main..dev", "main...dev", "main..", "..dev"] {
         for err in [
-            changed_files(&client, "ws/repo", range, None).unwrap_err(),
-            commit_diff(&client, "ws/repo", range, None, None).unwrap_err(),
+            changed_files(&client, "ws/repo", Changes::OfCommit(range), None).unwrap_err(),
+            commit_diff(&client, "ws/repo", Changes::OfCommit(range), None, None).unwrap_err(),
         ] {
             assert!(matches!(&err, CliError::CommitRangeNotSupported { value, .. } if value == range), "got {err:?}");
         }
@@ -100,10 +102,9 @@ fn the_range_error_says_what_to_run_instead() {
 
     assert_eq!(
         err.to_string(),
-        "'main..dev' is a range of commits: this command shows what one commit changed. Nothing was sent. \
-         Pass a single commit hash, found with: bitbucket commit list ws/repo --revision <branch> \
-         --select values.hash,values.summary.raw,next. For everything a pull request changes use: \
-         bitbucket pr diff ws/repo <pull request id>"
+        "'main..dev' is a range of commits, which Bitbucket reads in the opposite order to git. Nothing was \
+         sent. Pass a single commit hash, or compare two revisions with: --from <older> --to <newer>. \
+         For what a pull request changes use: bitbucket pr diff ws/repo <pull request id>"
     );
 }
 
@@ -114,8 +115,8 @@ fn a_malformed_repository_is_refused_before_any_request() {
 
     for err in [
         list_commits(&client, "repo", "HEAD", None, None).unwrap_err(),
-        changed_files(&client, "repo", "HEAD", None).unwrap_err(),
-        commit_diff(&client, "repo", "HEAD", None, None).unwrap_err(),
+        changed_files(&client, "repo", Changes::OfCommit("HEAD"), None).unwrap_err(),
+        commit_diff(&client, "repo", Changes::OfCommit("HEAD"), None, None).unwrap_err(),
     ] {
         assert!(matches!(err, CliError::InvalidRepository { .. }), "got {err:?}");
     }
@@ -130,7 +131,7 @@ fn empty_results_are_not_errors() {
     let client = client(&url);
 
     let commits = list_commits(&client, "ws/repo", "HEAD", Some("nope"), None).unwrap();
-    let diff = commit_diff(&client, "ws/repo", "HEAD", None, Some("nope")).unwrap();
+    let diff = commit_diff(&client, "ws/repo", Changes::OfCommit("HEAD"), None, Some("nope")).unwrap();
 
     server.join().unwrap();
     assert_eq!(commits, json!({"values": [], "size": 0}));
@@ -144,8 +145,8 @@ fn an_empty_or_dot_commit_error_names_the_commit_and_where_to_find_one() {
     let client = client(&url);
 
     for err in [
-        changed_files(&client, "ws/repo", "", None).unwrap_err(),
-        commit_diff(&client, "ws/repo", "", None, None).unwrap_err(),
+        changed_files(&client, "ws/repo", Changes::OfCommit(""), None).unwrap_err(),
+        commit_diff(&client, "ws/repo", Changes::OfCommit(""), None, None).unwrap_err(),
     ] {
         assert_eq!(
             err.to_string(),
@@ -156,6 +157,90 @@ fn an_empty_or_dot_commit_error_names_the_commit_and_where_to_find_one() {
              `bitbucket commit list <workspace>/<repo_slug> --select values.hash,values.summary.raw,next`, \
              and file paths relative to the repository root, e.g. src/main.rs"
         );
+    }
+
+    assert!(server.join().unwrap().is_empty(), "no request may reach the server");
+}
+
+// --- --from/--to (#301) ---
+
+fn selection(commit: Option<&str>, from: Option<&str>, to: Option<&str>, only_changes_of_to: bool) -> CommitSelection {
+    CommitSelection {
+        commit: commit.map(str::to_string),
+        from: from.map(str::to_string),
+        to: to.map(str::to_string),
+        only_changes_of_to,
+    }
+}
+
+#[test]
+fn the_flags_choose_between_one_commit_and_a_comparison() {
+    assert_eq!(changes(&selection(Some("abc"), None, None, false)).unwrap(), Changes::OfCommit("abc"));
+    assert_eq!(
+        changes(&selection(None, Some("main"), Some("dev"), true)).unwrap(),
+        Changes::Between { from: "main", to: "dev", only_changes_of_to: true }
+    );
+    // clap refuses these; the handler must not guess either.
+    for incomplete in [selection(None, None, None, false), selection(None, Some("main"), None, false), selection(None, None, Some("dev"), false)] {
+        assert!(matches!(changes(&incomplete), Err(CliError::Internal(_))));
+    }
+}
+
+#[test]
+fn a_comparison_goes_from_from_to_to() {
+    // Regression guard: Bitbucket's order is <to>..<from>. The other way round
+    // it answers 200 with every change reversed.
+    let (url, server) = mock_server(&[("200 OK", r#"{"values":[]}"#), ("200 OK", "diff")]);
+    let client = client(&url);
+    let between = Changes::Between { from: "old", to: "new", only_changes_of_to: false };
+
+    changed_files(&client, "ws/repo", between, None).unwrap();
+    commit_diff(&client, "ws/repo", between, None, None).unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("GET /repositories/ws/repo/diffstat/new..old?topic=false "), "got {}", requests[0]);
+    assert!(requests[1].starts_with("GET /repositories/ws/repo/diff/new..old?topic=false "), "got {}", requests[1]);
+}
+
+#[test]
+fn a_404_on_a_comparison_names_both_revisions() {
+    let (url, server) = mock_server(&[("404 Not Found", "<!DOCTYPE html>"), ("404 Not Found", "<!DOCTYPE html>")]);
+    let client = client(&url);
+    let between = Changes::Between { from: "v1.0", to: "my $(x)", only_changes_of_to: false };
+
+    let errors = [
+        changed_files(&client, "ws/repo", between, None).unwrap_err(),
+        commit_diff(&client, "ws/repo", between, None, None).unwrap_err(),
+    ];
+
+    server.join().unwrap();
+    for err in errors {
+        assert_eq!(
+            err.to_string(),
+            "can't compare 'v1.0' with 'my $(x)' in ws/repo: at least one of them is not a branch, tag or commit \
+             there, or this identity cannot see the repository. Check each one with: \
+             bitbucket commit list ws/repo --revision v1.0 --select values.hash and \
+             bitbucket commit list ws/repo --revision 'my $(x)' --select values.hash. \
+             List the branches with: bitbucket branch list ws/repo --select values.name,next. \
+             If that fails too, check the repository name with: bitbucket repo list ws --select values.slug,next"
+        );
+    }
+}
+
+#[test]
+fn ranges_inside_from_or_to_are_refused_before_any_request() {
+    let (url, server) = mock_server(&[]);
+    let client = client(&url);
+
+    for (from, to) in [("a..b", "main"), ("main", "a...b")] {
+        let between = Changes::Between { from, to, only_changes_of_to: false };
+        let range = if from == "main" { to } else { from };
+        for err in [
+            changed_files(&client, "ws/repo", between, None).unwrap_err(),
+            commit_diff(&client, "ws/repo", between, None, None).unwrap_err(),
+        ] {
+            assert!(matches!(&err, CliError::CommitRangeNotSupported { value, .. } if value == range), "got {err:?}");
+        }
     }
 
     assert!(server.join().unwrap().is_empty(), "no request may reach the server");

@@ -213,12 +213,26 @@ pub enum CliError {
     SourcePathNotFound { repository: String, path: String, revision: String },
 
     #[error(
-        "'{value}' is a range of commits: this command shows what one commit changed. Nothing was sent. \
-        Pass a single commit hash, found with: bitbucket commit list {repository} --revision <branch> \
-        --select values.hash,values.summary.raw,next. For everything a pull request changes use: \
-        bitbucket pr diff {repository} <pull request id>"
+        "'{value}' is a range of commits, which Bitbucket reads in the opposite order to git. Nothing was \
+        sent. Pass a single commit hash, or compare two revisions with: --from <older> --to <newer>. \
+        For what a pull request changes use: bitbucket pr diff {repository} <pull request id>"
     )]
     CommitRangeNotSupported { repository: String, value: String },
+
+    #[error(
+        "can't compare '{from}' with '{to}' in {repository}: at least one of them is not a branch, tag or commit \
+        there, or this identity cannot see the repository. Check each one with: \
+        bitbucket commit list {repository} --revision {} --select values.hash and \
+        bitbucket commit list {repository} --revision {} --select values.hash. \
+        List the branches with: bitbucket branch list {repository} --select values.name,next. \
+        If that fails too, check the repository name with: bitbucket repo list {} --select values.slug,next",
+        shell_quote(from), shell_quote(to), workspace_of(repository)
+    )]
+    ComparedRevisionNotFound { repository: String, from: String, to: String },
+
+    /// Should never fire: a state clap's argument rules already exclude.
+    #[error("internal error: {0}. This is a bug in the bitbucket CLI, not in the command you ran")]
+    Internal(String),
 }
 
 /// The workspace part of a `workspace/repo_slug` identifier.

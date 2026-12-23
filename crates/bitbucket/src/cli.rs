@@ -3,7 +3,7 @@
 //! No logic lives here — this file is purely argument parsing and help text.
 //! Every flag uses `#[arg(long)]` only; no short aliases.
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use oauth_user_login::UserId;
 
 /// Bitbucket CLI for LLM agents — query Bitbucket Cloud from the command line.
@@ -609,46 +609,63 @@ pub enum CommitCommand {
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         page: Option<u32>,
     },
-    /// List the files one commit changed, with lines added and removed, as JSON
+    /// List the files changed by one commit, or between two revisions, as JSON
     ///
-    /// Prints `values`, one entry per file: `status` (added, modified, removed
-    /// or renamed, among others), `lines_added`, `lines_removed`, `old.path`
-    /// and `new.path` (`old` is null for an added file, `new` for a removed
-    /// one). The commit is compared with its first parent: for a merge commit
-    /// that is everything the merge brought in. For the changes themselves use
-    /// `commit diff`.
-    #[command(after_help = "Examples:\n  bitbucket commit changed-files <workspace>/my-repo a1b2c3d --select values.status,values.old.path,values.new.path,next\n  bitbucket commit changed-files <workspace>/my-repo a1b2c3d --page 2 --select values.new.path,values.lines_added,values.lines_removed,next")]
+    /// Pass either a commit, or --from and --to. Prints `values`, one entry per
+    /// file: `status` (added, modified, removed or renamed, among others),
+    /// `lines_added`, `lines_removed`, `old.path` and `new.path` (`old` is null
+    /// for an added file, `new` for a removed one). A single commit is compared
+    /// with its first parent: for a merge commit that is everything the merge
+    /// brought in. For the changes themselves use `commit diff`.
+    #[command(after_help = "Examples:\n  bitbucket commit changed-files <workspace>/my-repo a1b2c3d --select values.status,values.old.path,values.new.path,next\n  bitbucket commit changed-files <workspace>/my-repo --from v1.0 --to main --select values.status,values.new.path,values.lines_added,values.lines_removed,next\n  bitbucket commit changed-files <workspace>/my-repo --from main --to feature/x --only-changes-of-to --select values.status,values.new.path,next")]
     ChangedFiles {
         /// Full repository identifier in the form `workspace/repo_slug`
         repository: String,
-        /// Commit hash, full or short. A branch or tag name means its last commit only, not the whole branch; ranges (A..B) are refused
-        commit: String,
-        /// Page number to fetch, starting at 1 (up to 500 files per page). No `next` in the response means this was the last page
+        #[command(flatten)]
+        selection: CommitSelection,
+        /// Page number to fetch, starting at 1 (up to 500 files per page). Repeat the other flags unchanged. No `next` in the response means this was the last page
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         page: Option<u32>,
     },
-    /// Print the raw unified diff of one commit
+    /// Print the raw unified diff of one commit, or between two revisions
     ///
-    /// Prints the diff as plain text (unified diff format), not JSON — `--select`
-    /// has no effect on this command. The commit is compared with its first
-    /// parent: for a merge commit that is everything the merge brought in. The
-    /// diff is printed whole: if the commit may be large, check it first with
-    /// `commit changed-files` and pass `--path`. For a whole pull request use
-    /// `pr diff`.
-    #[command(after_help = "Examples:\n  bitbucket commit diff <workspace>/my-repo a1b2c3d\n  bitbucket commit diff <workspace>/my-repo a1b2c3d --path src/main.rs\n  bitbucket commit diff <workspace>/my-repo a1b2c3d --context 10")]
+    /// Pass either a commit, or --from and --to. Prints the diff as plain text
+    /// (unified diff format), not JSON — `--select` has no effect on this
+    /// command. A single commit is compared with its first parent: for a merge
+    /// commit that is everything the merge brought in. The diff is printed
+    /// whole: if it may be large, check it first with `commit changed-files`
+    /// and pass `--path`. For a pull request use `pr diff`.
+    #[command(after_help = "Examples:\n  bitbucket commit diff <workspace>/my-repo a1b2c3d\n  bitbucket commit diff <workspace>/my-repo a1b2c3d --path src/main.rs --context 10\n  bitbucket commit diff <workspace>/my-repo --from v1.0 --to main\n  bitbucket commit diff <workspace>/my-repo --from main --to feature/x --only-changes-of-to")]
     Diff {
         /// Full repository identifier in the form `workspace/repo_slug`
         repository: String,
-        /// Commit hash, full or short. A branch or tag name means its last commit only, not the whole branch; ranges (A..B) are refused
-        commit: String,
+        #[command(flatten)]
+        selection: CommitSelection,
         /// Number of unchanged context lines to show around each change.
         /// If omitted, Bitbucket uses its default.
         #[arg(long)]
         context: Option<u32>,
-        /// Restrict the diff to a single file path, relative to the repository root. Empty output means the commit did not change that file, or the path is mistyped
+        /// Restrict the diff to a single file path, relative to the repository root. Empty output means that file did not change, or the path is mistyped
         #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
         path: Option<String>,
     },
+}
+
+/// Which changes to show: one commit, or the difference between two revisions.
+#[derive(Debug, PartialEq, Eq, Args)]
+pub struct CommitSelection {
+    /// Commit hash, full or short, to see what that commit changed. A branch or tag name means its last commit only, not the whole branch: for that use --from and --to. Ranges (A..B) are refused
+    #[arg(required_unless_present_any = ["from", "to"], conflicts_with_all = ["from", "to"])]
+    pub commit: Option<String>,
+    /// Compare two revisions: the starting point, a branch, a tag or a commit hash. Needs --to
+    #[arg(long, value_name = "REVISION", requires = "to", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub from: Option<String>,
+    /// Compare two revisions: the end point, a branch, a tag or a commit hash. What only --to has is shown as added, what only --from has as removed. Needs --from
+    #[arg(long, value_name = "REVISION", requires = "from", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub to: Option<String>,
+    /// Show only what --to changed since it split from --from, as a pull request does. Use it to see the work done on a branch (--from main --to feature/x): without it, commits made on main in the meantime appear reversed. An empty result means --to has no changes of its own, e.g. it is already merged. Needs --from and --to
+    #[arg(long, requires = "from", requires = "to", conflicts_with = "commit")]
+    pub only_changes_of_to: bool,
 }
 
 #[derive(Debug, Subcommand)]
